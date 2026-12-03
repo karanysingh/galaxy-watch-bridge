@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var bridge: BridgePeripheral
+    @EnvironmentObject private var health: HealthWriter
 
     var body: some View {
         NavigationStack {
@@ -55,6 +56,26 @@ struct ContentView: View {
                     .disabled(!bridge.isWatchConnected && !bridge.isFindingWatch)
                 }
 
+                Section("Apple Health") {
+                    if health.isAuthorized {
+                        LabeledContent("Saved from watch", value: "\(health.savedCount)")
+                        if let last = health.lastSaved {
+                            LabeledContent("Last saved") {
+                                Text(last, style: .relative) + Text(" ago")
+                            }
+                        }
+                    } else {
+                        Button {
+                            Task { await health.requestAuthorization() }
+                        } label: {
+                            Label("Allow Apple Health", systemImage: "heart.text.square")
+                        }
+                    }
+                    if let error = health.lastError {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
+                }
+
                 Section("iPhone") {
                     LabeledContent("Bluetooth", value: bridge.bluetoothState.label)
                     LabeledContent("Visible to watch", value: bridge.isAdvertising ? "Yes" : "No")
@@ -92,5 +113,6 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .environmentObject(BridgePeripheral())
+        .environmentObject(BridgePeripheral(health: HealthWriter()))
+        .environmentObject(HealthWriter())
 }

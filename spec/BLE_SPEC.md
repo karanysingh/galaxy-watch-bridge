@@ -11,12 +11,27 @@ This is the single source of truth for every Bluetooth ID the two apps use. Chan
 | **Service** | `B0AA6259-9F6D-40BC-A294-207643FA4310` | — | — | Advertised by the iOS app while in pairing mode |
 | `Version` | `2829D19F-580B-49E2-884F-068719DCDDD7` | read | phone → watch | `u8 protocolVersion` (= 1) |
 | `Command` | `A5FC6324-EECE-4D17-B131-AE7C366CC1CA` | write, notify | both | `u8 opcode` + payload (see below) |
-| `HealthUpload` | `6EF2B502-99F3-45D8-9052-B98C6BA8C655` | write | watch → phone | split into numbered pieces (Phase 6) |
-| `HealthAck` | `D06682AA-7CE9-4C14-B5A2-0151E5669DE8` | notify | phone → watch | `u64 lastConfirmedId` (Phase 6) |
+| `HealthUpload` | `6EF2B502-99F3-45D8-9052-B98C6BA8C655` | write (encrypted) | watch → phone | one batch, see below |
+| `HealthAck` | `D06682AA-7CE9-4C14-B5A2-0151E5669DE8` | notify | phone → watch | `u32 lastSavedId` (LE), sent after Apple Health saved the batch |
 | `PhoneBattery` | `B706A6AD-C24E-4EB5-8B24-24995FE86836` | read, notify | phone → watch | `u8 percent` (255 = unknown), `u8 flags` (bit 0 = charging) |
 | `Calendar` | `3967B8B8-999B-433D-A9E0-1F898302592E` | read, notify | phone → watch | split into numbered pieces (Phase 7) |
 
 All values that need security require an encrypted (paired) connection. Reading `Version` from the watch is enough to trigger the iOS Pair popup.
+
+### Health upload (v1)
+
+One write = one batch: `u8 count`, then `count` records of 16 bytes, all little-endian:
+
+| Bytes | Field | Notes |
+|---|---|---|
+| 0–3 | `u32 id` | Increasing; the watch's local database row ID |
+| 4 | `u8 type` | 1 heart rate (bpm) · 2 steps · 3 active energy (kcal) · 4 distance (m) · 5 floors |
+| 5–8 | `u32 start` | Unix seconds |
+| 9–10 | `u16 duration` | Seconds; 0 for a single reading (heart rate) |
+| 11–14 | `f32 value` | |
+| 15 | reserved | 0 |
+
+At most 15 records per batch (1 + 15 × 16 = 241 bytes, fits MTU 247). The watch sends one batch, waits for `HealthAck`, deletes every record with `id ≤ lastSavedId`, then sends the next. Nothing is deleted unless Apple Health saved it. The iPhone writes each sample with a sync identifier (`watch-<type>-<start>`), so a batch that is re-sent after a lost ack doesn't create duplicates.
 
 ### Command opcodes
 

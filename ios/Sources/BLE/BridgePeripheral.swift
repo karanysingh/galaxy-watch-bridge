@@ -30,6 +30,10 @@ final class BridgePeripheral: NSObject, ObservableObject {
     private var manager: CBPeripheralManager!
     private var commandCharacteristic: CBMutableCharacteristic?
     private var batteryCharacteristic: CBMutableCharacteristic?
+    private var healthAckCharacteristic: CBMutableCharacteristic?
+    let health: HealthWriter
+    /// Uploads are saved one at a time, in the order they arrive.
+    private var healthTask: Task<Void, Never>?
     private let alarm = FindPhoneAlarm()
     private var subscribers: [CBCentral] = []
     private var serviceAdded = false
@@ -38,7 +42,8 @@ final class BridgePeripheral: NSObject, ObservableObject {
 
     private static let restoreIdentifier = "com.karanysingh.watchbridge.peripheral"
 
-    override init() {
+    init(health: HealthWriter) {
+        self.health = health
         super.init()
         manager = CBPeripheralManager(
             delegate: self,
@@ -127,10 +132,23 @@ final class BridgePeripheral: NSObject, ObservableObject {
             value: nil,
             permissions: [.readEncryptionRequired]
         )
+        let healthUpload = CBMutableCharacteristic(
+            type: BleSpec.Bridge.healthUpload,
+            properties: [.write],
+            value: nil,
+            permissions: [.writeEncryptionRequired]
+        )
+        let healthAck = CBMutableCharacteristic(
+            type: BleSpec.Bridge.healthAck,
+            properties: [.notify],
+            value: nil,
+            permissions: [.readEncryptionRequired]
+        )
         let service = CBMutableService(type: BleSpec.Bridge.service, primary: true)
-        service.characteristics = [version, command, battery]
+        service.characteristics = [version, command, battery, healthUpload, healthAck]
         commandCharacteristic = command
         batteryCharacteristic = battery
+        healthAckCharacteristic = healthAck
         manager.add(service)
         serviceAdded = true
     }
@@ -141,6 +159,31 @@ final class BridgePeripheral: NSObject, ObservableObject {
             CBAdvertisementDataServiceUUIDsKey: [BleSpec.Bridge.service],
             CBAdvertisementDataLocalNameKey: "WatchBridge",
         ])
+    }
+
+    // MARK: - Health
+
+    private func receiveHealth(_ data: Data) {
+        guard let records = HealthWriter.decode(data), let last = records.last else {
+            append("← bad health upload (\(data.count) bytes)")
+            return
+        }
+        let previous = healthTask
+        healthTask = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            do {
+                try await health.save(records)
+                append("← \(records.count) health readings saved")
+                guard let ack = healthAckCharacteristic else { return }
+                var id = last.id.littleEndian
+                pendingNotifications.append((Data(bytes: &id, count: 4), ack))
+                flushNotifications()
+            } catch {
+                // No ack: the watch keeps the readings and sends them again later.
+                append("Health save failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Commands
@@ -302,7 +345,14 @@ extension BridgePeripheral: CBPeripheralManagerDelegate {
             for request in requests where request.characteristic.uuid == BleSpec.Bridge.command {
                 if let value = request.value { handleCommand(value) }
             }
+            // A long write can arrive in pieces; join them by offset.
+            let upload = requests
+                .filter { $0.characteristic.uuid == BleSpec.Bridge.healthUpload }
+                .sorted { $0.offset < $1.offset }
+                .reduce(into: Data()) { data, request in data.append(request.value ?? Data()) }
+            // Acknowledge receipt now; the HealthAck notification confirms the save later.
             peripheral.respond(to: first, withResult: .success)
+            if !upload.isEmpty { receiveHealth(upload) }
         }
     }
 

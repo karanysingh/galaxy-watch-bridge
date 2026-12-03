@@ -96,12 +96,18 @@ Notes:
 
 ## Phase 6: Health sync to Apple Health
 
-- [ ] Watch: background collection of heart rate, steps, calories, distance and floors via Health Services
-- [ ] Watch: workout mode (start/stop, live heart rate, summary)
-- [ ] Watch: local database queue with an ID on each reading
-- [ ] Upload in batches on connect; delete only after the iPhone confirms receipt
-- [ ] iOS: ask for Apple Health permission; `HealthWriter` with duplicate removal
+- [x] Watch: background collection of heart rate, steps, calories, distance and floors via Health Services (`PassiveHealth`, a `PassiveListenerService` Wear OS wakes with batched readings)
+- [ ] Watch: workout mode (start/stop, live heart rate, summary): moved to Phase 6b
+- [x] Watch: local database queue with an ID on each reading (`HealthStore`, SQLite)
+- [x] Upload in batches on connect; delete only after the iPhone confirms receipt (`HealthSync`: 15 readings per write, HealthAck carries the last saved ID)
+- [x] iOS: ask for Apple Health permission; `HealthWriter` with duplicate removal (sync identifier `watch-<type>-<start>`)
 - [ ] Optional: daily summary → Life Dashboard backend
+
+**Results (2026-12-04):** the watch collects all five types passively (Wear OS delivers them every minute or so while moving) ✅ · first syncs: 96 + 159 readings uploaded and acked by the iPhone after the Apple Health save ✅ · the iOS app signs with the HealthKit entitlement ✅ · samples show in the Health app from Galaxy Watch5 with no duplicates ✅ · still to check: a 12-hour disconnect.
+
+Notes:
+- Apple Health can't be written while the iPhone is locked. The iPhone then doesn't ack, the watch keeps the batch and retries on the next connect or new data.
+- If the user declines some types in Apple Health, those readings are dropped (and acked) so they don't block the queue.
 
 **Check:** today's steps and heart rate appear in the Health app with the watch as the source; nothing is duplicated or lost after a 12-hour disconnect.
 

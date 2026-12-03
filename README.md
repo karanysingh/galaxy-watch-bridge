@@ -35,7 +35,7 @@ scripts/ios-run.sh                        # build, install and launch on the iPh
 | OS | Wear OS 4 / One UI Watch 5 (Android 13, API 33) |
 | Build | `R910XXU1BXB7`, security patch 2024-03-01 |
 | Bluetooth name | Galaxy Watch5 (TPPJ) |
-| ADB | Already paired with this Mac. The connect port changes; read it from Settings → Developer options → Wireless debugging, then run `adb connect 192.168.0.9:<port>` |
+| ADB | Already paired with this Mac. `scripts/watch-run.sh` uses fixed port 5555. After a watch reboot, run `scripts/watch-fixed-port.sh 192.168.0.9:<port>` once, with the port from Settings → Developer options → Wireless debugging |
 
 ## Status
 
@@ -45,6 +45,6 @@ scripts/ios-run.sh                        # build, install and launch on the iPh
 - [ ] Phase 3: iPhone notifications on the watch (working with test notifications; real apps, calls and actions left to test)
 - [x] Phase 4: media controls (bezel volume still to try by hand)
 - [x] Phase 5: iOS app's own Bluetooth service (find phone/watch, battery, clock check)
-- [ ] Phase 6: health sync to Apple Health
+- [ ] Phase 6: health sync to Apple Health (working; 12-hour disconnect test left)
 - [ ] Phase 7: calendar and quality of life
 - [ ] Phase 8: packaging

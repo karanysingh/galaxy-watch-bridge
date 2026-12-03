@@ -24,12 +24,17 @@ import com.karanysingh.watchbridge.ams.AmsClient
 import com.karanysingh.watchbridge.ancs.AppRegistry
 import com.karanysingh.watchbridge.ble.BridgeState
 import com.karanysingh.watchbridge.ble.BridgeState.Phase
+import com.karanysingh.watchbridge.health.HealthStore
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun HomeScreen(
     state: BridgeState.Snapshot,
     apps: List<AppRegistry.App>,
     nowPlaying: AmsClient.NowPlaying,
+    health: HealthStore.Stats,
+    onSyncHealth: () -> Unit,
     onOpenMedia: () -> Unit,
     onConnect: () -> Unit,
     onPing: () -> Unit,
@@ -126,6 +131,25 @@ fun HomeScreen(
                                     )
                                 },
                                 colors = ChipDefaults.primaryChipColors(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        item {
+                            Chip(
+                                onClick = onSyncHealth,
+                                label = { Text("Sync health") },
+                                secondaryLabel = {
+                                    val last = health.lastSyncMillis?.let { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) }
+                                    Text(
+                                        buildString {
+                                            append("${health.pending} waiting")
+                                            if (last != null) append(" · synced $last")
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                colors = ChipDefaults.secondaryChipColors(),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }

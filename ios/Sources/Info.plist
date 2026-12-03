@@ -22,6 +22,10 @@
 	<string>1</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Watch Bridge uses Bluetooth to connect your Galaxy Watch to this iPhone.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Watch Bridge only writes your Galaxy Watch's readings to Apple Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Watch Bridge saves heart rate, steps, calories, distance and floors from your Galaxy Watch to Apple Health.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-peripheral</string>

@@ -23,6 +23,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_STRICT_CONCURRENCY: complete
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Sources/WatchBridge.entitlements
     info:
       path: Sources/Info.plist
       properties:
@@ -31,6 +32,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSBluetoothAlwaysUsageDescription: Watch Bridge uses Bluetooth to connect your Galaxy Watch to this iPhone.
+        NSHealthUpdateUsageDescription: Watch Bridge saves heart rate, steps, calories, distance and floors from your Galaxy Watch to Apple Health.
+        NSHealthShareUsageDescription: Watch Bridge only writes your Galaxy Watch's readings to Apple Health.
         UIBackgroundModes:
           - bluetooth-peripheral
           - bluetooth-central

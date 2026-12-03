@@ -41,6 +41,14 @@ import com.karanysingh.watchbridge.ancs.IosNotification
 import com.karanysingh.watchbridge.ancs.NotificationMirror
 import com.karanysingh.watchbridge.ble.BridgeState.Phase
 import com.karanysingh.watchbridge.find.WatchFinder
+import com.karanysingh.watchbridge.health.HealthStore
+import com.karanysingh.watchbridge.health.HealthSync
+import com.karanysingh.watchbridge.health.PassiveHealth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.UUID
 
@@ -71,6 +79,9 @@ class BridgeService : Service() {
         const val EXTRA_MEDIA_COMMAND = "command"
         const val ACTION_FIND_PHONE = "com.karanysingh.watchbridge.FIND_PHONE"
         const val ACTION_FOUND_WATCH = "com.karanysingh.watchbridge.FOUND_WATCH"
+        const val ACTION_HEALTH_SYNC = "com.karanysingh.watchbridge.HEALTH_SYNC"
+        /** Re-register passive health monitoring (after the health permissions are granted). */
+        const val ACTION_HEALTH_REGISTER = "com.karanysingh.watchbridge.HEALTH_REGISTER"
 
         /** Sends an AMS remote command (play, next, volume…) to the iPhone. */
         fun media(context: Context, command: AmsClient.Command) {
@@ -106,6 +117,9 @@ class BridgeService : Service() {
     private lateinit var ancs: AncsClient
     private lateinit var media: MediaBridge
     private val finder by lazy { WatchFinder(this, main) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val healthStore by lazy { HealthStore.get(this) }
+    private lateinit var health: HealthSync
 
     private var gatt: BluetoothGatt? = null
     private var scanning = false
@@ -127,6 +141,9 @@ class BridgeService : Service() {
         )
         ancs = AncsClient(main, apps, ::writeControlPoint, ancsListener)
         media = MediaBridge(this) { command -> sendMediaCommand(command) }
+        health = HealthSync(main, healthStore, ::writeHealthUpload, BridgeState::log)
+        healthStore.onNewData = { main.post { health.onNewData() } }
+        registerHealth()
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
@@ -143,6 +160,8 @@ class BridgeService : Service() {
             ACTION_FORGET -> forget()
             ACTION_TEST_NOTIFICATION -> requestTestNotification()
             ACTION_FIND_PHONE -> toggleFindPhone()
+            ACTION_HEALTH_SYNC -> health.sync()
+            ACTION_HEALTH_REGISTER -> registerHealth()
             ACTION_FOUND_WATCH -> {
                 stopRinging()
                 sendCommand(BleSpec.Opcode.FIND_WATCH_STOP, "found watch")
@@ -165,6 +184,9 @@ class BridgeService : Service() {
 
     override fun onDestroy() {
         media.release()
+        healthStore.onNewData = null
+        health.onLinkDown()
+        scope.cancel()
         finder.stop()
         stopScan()
         queue.clear()
@@ -263,6 +285,7 @@ class BridgeService : Service() {
 
     private fun resetLinkState() {
         servicesRequested = false
+        if (::health.isInitialized) health.onLinkDown()
         queue.clear()
         if (::ancs.isInitialized) ancs.reset()
         AmsClient.reset()
@@ -318,6 +341,14 @@ class BridgeService : Service() {
         bridge?.getCharacteristic(BleSpec.Bridge.PHONE_BATTERY)?.let { battery ->
             enqueueRead(g, battery)
             enqueueSubscribe(g, battery)
+        }
+        bridge?.getCharacteristic(BleSpec.Bridge.HEALTH_ACK)?.let { ack ->
+            health.onLinkDown() // new link: forget any batch that was in flight
+            enqueueSubscribe(g, ack)
+            queue.enqueue("health ready") {
+                health.onReady()
+                false
+            }
         }
         g.getService(BleSpec.Cts.SERVICE)?.getCharacteristic(BleSpec.Cts.CURRENT_TIME)?.let { enqueueRead(g, it) }
 
@@ -444,6 +475,7 @@ class BridgeService : Service() {
                     BleSpec.Ams.REMOTE_COMMAND -> AmsClient.onRemoteCommand(value)
                     BleSpec.Ams.ENTITY_UPDATE -> AmsClient.onEntityUpdate(value)
                     BleSpec.Bridge.PHONE_BATTERY -> onPhoneBattery(value)
+                    BleSpec.Bridge.HEALTH_ACK -> health.onAck(value)
                 }
             }
         }
@@ -481,6 +513,26 @@ class BridgeService : Service() {
             return
         }
         enqueueWrite(g, controlPoint, bytes, "ANCS control point", onFailed)
+    }
+
+    private fun writeHealthUpload(bytes: ByteArray, onFailed: (Int) -> Unit): Boolean {
+        val g = gatt
+        val upload = g?.getService(BleSpec.Bridge.SERVICE)?.getCharacteristic(BleSpec.Bridge.HEALTH_UPLOAD)
+        if (g == null || upload == null) return false
+        enqueueWrite(g, upload, bytes, "health upload", onFailed)
+        return true
+    }
+
+    private fun registerHealth() {
+        if (!PassiveHealth.hasPermissions(this)) {
+            BridgeState.log("Health: permission needed")
+            return
+        }
+        scope.launch {
+            runCatching { PassiveHealth.register(this@BridgeService) }
+                .onSuccess { types -> BridgeState.log("Health: collecting ${types.joinToString { it.label }}") }
+                .onFailure { BridgeState.log("Health setup failed: ${it.message}") }
+        }
     }
 
     private fun sendMediaCommand(command: AmsClient.Command) {
@@ -729,6 +781,8 @@ class BridgeService : Service() {
         BleSpec.Ams.REMOTE_COMMAND -> "AMS commands"
         BleSpec.Ams.ENTITY_UPDATE -> "AMS now playing"
         BleSpec.Bridge.PHONE_BATTERY -> "iPhone battery"
+        BleSpec.Bridge.HEALTH_UPLOAD -> "Health upload"
+        BleSpec.Bridge.HEALTH_ACK -> "Health ack"
         BleSpec.Cts.CURRENT_TIME -> "iPhone time"
         else -> uuid.toString().take(8)
     }

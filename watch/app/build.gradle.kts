@@ -42,4 +42,6 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.wear.compose.material)
     implementation(libs.wear.compose.foundation)
+    implementation(libs.health.services)
+    implementation(libs.kotlinx.coroutines.guava)
 }
