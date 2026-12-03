@@ -11,10 +11,13 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - Sources
+    # Signing team comes from Config/Local.xcconfig (not committed); see Config/Local.xcconfig.example.
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.karanysingh.watchbridge
-        DEVELOPMENT_TEAM: XK66JT45XK
         PRODUCT_NAME: Watch Bridge
         INFOPLIST_FILE: Sources/Info.plist
         SWIFT_VERSION: 5.9

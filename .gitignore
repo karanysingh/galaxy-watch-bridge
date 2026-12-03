@@ -2,3 +2,7 @@
 *.swp
 .idea/
 .vscode/
+
+# Personal machine/device settings (see the *.example files)
+scripts/local.env
+ios/Config/Local.xcconfig

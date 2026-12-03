@@ -129,7 +129,7 @@ Changes:
 - Fixed a GATT queue bug: a queued step that queued more work started two Bluetooth operations at once, and Android refused one (first seen as "Health upload failed (-1)").
 
 Other drains found, not changed:
-- The watch is still paired to the Android phone used for setup (`04:B1:A1:9E:A6:58`, its "companion"). Google Play services keeps trying to reach it (7.8 mAh in 7.5 h).
+- The watch is still paired to the Android phone used for setup (its "companion"). Google Play services keeps trying to reach it (7.8 mAh in 7.5 h).
 - Wi-Fi adb (Wireless debugging) keeps Wi-Fi busier; turn it off when not developing.
 - [ ] Settings on both apps, plus a re-pair / reset option
 

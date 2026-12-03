@@ -7,7 +7,12 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 21)}"
-WATCH_IP="${WATCH_IP:-192.168.0.9}"
+# The watch's IP lives in scripts/local.env (not committed); see scripts/local.env.example.
+[[ -f "$(dirname "$0")/local.env" ]] && source "$(dirname "$0")/local.env"
+if [[ -z "${WATCH_IP:-}" ]]; then
+  echo "Set WATCH_IP: copy scripts/local.env.example to scripts/local.env and put the watch's IP in it." >&2
+  exit 1
+fi
 
 TARGET="${1:-$WATCH_IP:5555}"
 # The watch's Wi-Fi sleeps with the screen off; give it a few tries to wake up.

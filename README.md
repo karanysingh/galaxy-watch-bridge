@@ -12,9 +12,13 @@ The bridge is two small apps that talk directly over Bluetooth Low Energy (BLE).
 ## Run
 
 ```bash
-scripts/watch-run.sh 192.168.0.9:<port>   # build, install and launch on the watch
+scripts/watch-run.sh                     # build, install and launch on the watch (IP in scripts/local.env)
 scripts/ios-run.sh                        # build, install and launch on the iPhone
 ```
+
+First time on a new machine, create the two personal settings files (both ignored by git):
+- `scripts/local.env` from `scripts/local.env.example`: the watch's IP
+- `ios/Config/Local.xcconfig` from `ios/Config/Local.xcconfig.example`: your Apple Developer team ID
 
 - Bluetooth IDs: [spec/BLE_SPEC.md](spec/BLE_SPEC.md) (mirrored in `BleSpec.kt` / `BleSpec.swift`)
 - Watch app: Kotlin + Compose for Wear OS, minimum SDK 33, built with JDK 21 / Gradle 8.11.1 / AGP 8.7.3
@@ -33,9 +37,8 @@ scripts/ios-run.sh                        # build, install and launch on the iPh
 |---|---|
 | Model | Galaxy Watch5 44mm (`SM-R910`, codename `heartblue`) |
 | OS | Wear OS 4 / One UI Watch 5 (Android 13, API 33) |
-| Build | `R910XXU1BXB7`, security patch 2024-03-01 |
-| Bluetooth name | Galaxy Watch5 (TPPJ) |
-| ADB | Already paired with this Mac. `scripts/watch-run.sh` uses fixed port 5555. After a watch reboot, run `scripts/watch-fixed-port.sh 192.168.0.9:<port>` once, with the port from Settings → Developer options → Wireless debugging |
+| Bluetooth name | Galaxy Watch5 (plus a 4-character suffix) |
+| ADB | Already paired with this Mac. `scripts/watch-run.sh` uses fixed port 5555. After a watch reboot, run `scripts/watch-fixed-port.sh <watch-ip>:<port>` once, with the port from Settings → Developer options → Wireless debugging |
 
 ## Status
 

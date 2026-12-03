@@ -1,0 +1,3 @@
+// Shared signing settings. The Apple Developer team ID is personal, so it lives in
+// Local.xcconfig next to this file (ignored by git). Copy Local.xcconfig.example to start.
+#include? "Local.xcconfig"
