@@ -21,6 +21,11 @@
     <uses-permission android:name="android.permission.BODY_SENSORS_BACKGROUND" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <!-- Weather tile: fetched over the watch's Wi-Fi for a coarse (Wi-Fi based) location. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
     <!-- Find my watch. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -62,6 +67,17 @@
             android:exported="true"
             android:icon="@android:drawable/ic_menu_my_calendar"
             android:label="iPhone calendar"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".weather.WeatherTileService"
+            android:exported="true"
+            android:icon="@android:drawable/ic_menu_day"
+            android:label="Weather"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />

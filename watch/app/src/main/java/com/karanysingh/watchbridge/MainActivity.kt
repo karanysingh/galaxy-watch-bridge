@@ -20,6 +20,8 @@ import com.karanysingh.watchbridge.ble.BridgeState
 import com.karanysingh.watchbridge.calendar.CalendarStore
 import com.karanysingh.watchbridge.health.HealthStore
 import com.karanysingh.watchbridge.ui.AgendaScreen
+import com.karanysingh.watchbridge.weather.WeatherStore
+import com.karanysingh.watchbridge.weather.WeatherWorker
 import com.karanysingh.watchbridge.ui.HomeScreen
 import com.karanysingh.watchbridge.ui.MediaScreen
 
@@ -35,19 +37,26 @@ class MainActivity : ComponentActivity() {
         Manifest.permission.POST_NOTIFICATIONS,
         Manifest.permission.BODY_SENSORS,
         Manifest.permission.ACTIVITY_RECOGNITION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
     )
 
-    /** Android only lets apps ask for background sensor access after the foreground grant. */
-    private val requestBackgroundSensors =
+    /**
+     * Android only lets apps ask for background access (sensors, location) after the
+     * foreground grant, and one at a time. Each is asked at most once per launch.
+     */
+    private val requestBackground =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             BridgeService.start(this, BridgeService.ACTION_HEALTH_REGISTER)
+            askBackground()
         }
+    private val askedBackground = mutableSetOf<String>()
 
     private val requestPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             BridgeService.start(this)
             BridgeService.start(this, BridgeService.ACTION_HEALTH_REGISTER)
-            askBackgroundSensors()
+            WeatherWorker.refreshNow(this)
+            askBackground()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +68,7 @@ class MainActivity : ComponentActivity() {
             val nowPlaying by AmsClient.state.collectAsState()
             val healthStats by HealthStore.get(this).stats.collectAsState()
             val calendarFeed by CalendarStore.get(this).feed.collectAsState()
+            val weather by WeatherStore.get(this).state.collectAsState()
             var screen by rememberSaveable { mutableStateOf(intent.getStringExtra(EXTRA_SCREEN) ?: "home") }
 
             if (screen == "media") {
@@ -77,6 +87,8 @@ class MainActivity : ComponentActivity() {
                 nowPlaying = nowPlaying,
                 health = healthStats,
                 calendar = calendarFeed,
+                weather = weather,
+                onRefreshWeather = { WeatherWorker.refreshNow(this) },
                 onOpenAgenda = { screen = "agenda" },
                 onSyncHealth = { BridgeService.start(this, BridgeService.ACTION_HEALTH_SYNC) },
                 onOpenMedia = { screen = "media" },
@@ -90,32 +102,51 @@ class MainActivity : ComponentActivity() {
             )
         }
         // Resume the background connection whenever the app opens.
-        if (hasPermissions()) {
+        WeatherWorker.schedule(this)
+        if (hasBluetooth()) {
             BridgeService.start(this)
-            askBackgroundSensors()
-        } else if (hasBluetooth()) {
-            // Updated from an older version: ask for the new health permissions too.
-            requestPermissions.launch(permissions)
+            // New permissions added by an update (health, location) are asked once, not every launch.
+            val prefs = getSharedPreferences("bridge_ui", MODE_PRIVATE)
+            val missing = permissions.filterNot(::granted)
+            if (missing.isNotEmpty() && !prefs.getStringSet("asked", emptySet())!!.containsAll(missing)) {
+                prefs.edit().putStringSet("asked", permissions.toSet()).apply()
+                requestPermissions.launch(permissions)
+            } else {
+                askBackground()
+            }
         }
     }
 
-    private fun askBackgroundSensors() {
-        val bg = Manifest.permission.BODY_SENSORS_BACKGROUND
-        val sensors = ContextCompat.checkSelfPermission(this, Manifest.permission.BODY_SENSORS) == PackageManager.PERMISSION_GRANTED
-        if (sensors && ContextCompat.checkSelfPermission(this, bg) != PackageManager.PERMISSION_GRANTED) {
-            requestBackgroundSensors.launch(bg)
+    override fun onResume() {
+        super.onResume()
+        // A fresh location is only allowed while the app is open (unless "all the time" is granted).
+        val weather = WeatherStore.get(this).state.value.weather
+        if (weather == null || System.currentTimeMillis() - weather.fetchedAtMillis > 15 * 60 * 1000L) {
+            WeatherWorker.refreshNow(this)
         }
     }
+
+    private fun askBackground() {
+        val pairs = listOf(
+            Manifest.permission.BODY_SENSORS to Manifest.permission.BODY_SENSORS_BACKGROUND,
+            Manifest.permission.ACCESS_COARSE_LOCATION to Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )
+        val next = pairs.firstOrNull { (foreground, background) ->
+            granted(foreground) && !granted(background) && background !in askedBackground
+        }?.second ?: return
+        askedBackground += next
+        requestBackground.launch(next)
+    }
+
+    private fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun hasBluetooth() = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT).all {
         ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun connect() {
-        if (hasPermissions()) BridgeService.start(this) else requestPermissions.launch(permissions)
+        if (hasBluetooth()) BridgeService.start(this) else requestPermissions.launch(permissions)
     }
 
-    private fun hasPermissions() = permissions.all {
-        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-    }
 }

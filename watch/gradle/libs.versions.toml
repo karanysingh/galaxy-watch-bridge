@@ -11,6 +11,7 @@ coroutinesGuava = "1.8.1"
 tiles = "1.4.1"
 protolayout = "1.2.1"
 complications = "1.2.1"
+work = "2.10.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -25,6 +26,7 @@ kotlinx-coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-
 wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "tiles" }
 wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "protolayout" }
 wear-complications-data-source = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "complications" }
+androidx-work = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
 
 [plugins]

@@ -45,6 +45,7 @@ dependencies {
     implementation(libs.health.services)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.wear.tiles)
+    implementation(libs.androidx.work)
     implementation(libs.wear.protolayout)
     implementation(libs.wear.complications.data.source)
 }

@@ -26,6 +26,8 @@ import com.karanysingh.watchbridge.ble.BridgeState
 import com.karanysingh.watchbridge.ble.BridgeState.Phase
 import com.karanysingh.watchbridge.calendar.CalendarStore
 import com.karanysingh.watchbridge.health.HealthStore
+import com.karanysingh.watchbridge.weather.WeatherStore
+import com.karanysingh.watchbridge.weather.deg
 import androidx.compose.ui.platform.LocalContext
 import java.text.DateFormat
 import java.util.Date
@@ -37,6 +39,8 @@ fun HomeScreen(
     nowPlaying: AmsClient.NowPlaying,
     health: HealthStore.Stats,
     calendar: CalendarStore.Feed,
+    weather: WeatherStore.State,
+    onRefreshWeather: () -> Unit,
     onOpenAgenda: () -> Unit,
     onSyncHealth: () -> Unit,
     onOpenMedia: () -> Unit,
@@ -177,6 +181,28 @@ fun HomeScreen(
                         }
                     }
                     else -> Unit
+                }
+
+                item {
+                    val w = weather.weather
+                    Chip(
+                        onClick = onRefreshWeather,
+                        label = { Text(w?.let { "${it.emoji} ${deg(it.temp)} ${it.label}" } ?: "Weather") },
+                        secondaryLabel = {
+                            Text(
+                                when {
+                                    weather.refreshing -> "Updating…"
+                                    weather.problem != null -> weather.problem
+                                    w != null -> listOfNotNull(w.place, "H ${deg(w.high)} L ${deg(w.low)}").joinToString(" · ")
+                                    else -> "Tap to load"
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        colors = ChipDefaults.secondaryChipColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 if (calendar.receivedAtMillis != null) {

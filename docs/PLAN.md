@@ -117,11 +117,17 @@ Notes:
 
 - [x] iOS: read the calendar and send the next 24 hours of events to the watch (`CalendarFeed`; sent on connect, on calendar changes, every 15 min, and on request)
 - [x] Watch: calendar tile and complication (`CalendarTileService`, `NextEventComplicationService`, plus an agenda screen in the app)
-- [ ] Watch: weather tile (fetched over Wi-Fi)
+- [x] Watch: weather tile (fetched over Wi-Fi from Open-Meteo; `WeatherRepository`, `WeatherWorker` every 30 min, `WeatherTileService`)
 - [ ] Battery tuning: measure daily drain, adjust scanning and connection settings
 - [ ] Settings on both apps, plus a re-pair / reset option
 
 **Results (2026-12-04), calendar:** an event added on the iPhone reached the watch within seconds of saving ✅ · agenda screen shows it with time and calendar colour ✅ · the events are saved on the watch, so they show while the iPhone is away ✅ · the tile shows the next events (checked on the watch) ✅ · the complication still has to be added to a watch face by hand.
+
+**Results (2026-12-04), weather:** the watch finds its place from Wi-Fi location (Bengaluru), fetches Open-Meteo and shows the tile: now, high/low, rain chance and the next hours ✅ · tapping the tile refreshes it ✅ · refreshes every 30 min in the background with WorkManager.
+
+Notes:
+- Only the location, rounded to about 1 km, is sent to Open-Meteo (free, no account or key). The iPhone isn't involved, so weather needs the watch's Wi-Fi.
+- A fresh location in the background needs "Allow all the time"; without it the watch reuses the last place found while the app was open.
 
 **Check:** the watch lasts a full day with everything on.
 

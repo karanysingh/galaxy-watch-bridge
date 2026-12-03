@@ -1,0 +1,42 @@
+package com.karanysingh.watchbridge.weather
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
+
+/** Refreshes the weather in the background when the watch has a network. */
+class WeatherWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result = when (WeatherRepository.refresh(applicationContext)) {
+        WeatherRepository.Outcome.NETWORK_ERROR -> if (runAttemptCount < 3) Result.retry() else Result.success()
+        else -> Result.success() // no location: retrying won't help until the user changes something
+    }
+
+    companion object {
+        private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        /** Every 30 minutes. Safe to call repeatedly. */
+        fun schedule(context: Context) {
+            val request = PeriodicWorkRequestBuilder<WeatherWorker>(30, TimeUnit.MINUTES)
+                .setConstraints(network)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork("weather", ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+
+        fun refreshNow(context: Context) {
+            WeatherStore.get(context).setRefreshing(true)
+            val request = OneTimeWorkRequestBuilder<WeatherWorker>().setConstraints(network).build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork("weather-now", ExistingWorkPolicy.KEEP, request)
+        }
+    }
+}
