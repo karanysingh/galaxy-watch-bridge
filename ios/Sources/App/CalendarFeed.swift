@@ -30,6 +30,20 @@ final class CalendarFeed: ObservableObject {
         if isAuthorized { onChange?() }
     }
 
+    /// Settings changed (sharing, which calendars): send the feed again.
+    func settingsChanged() {
+        onChange?()
+    }
+
+    /// Event calendars grouped by account (iCloud, Google, …) for the settings picker.
+    func calendarsBySource() -> [(source: String, calendars: [EKCalendar])] {
+        guard isAuthorized else { return [] }
+        let groups = Dictionary(grouping: store.calendars(for: .event)) { $0.source?.title ?? "Other" }
+        return groups
+            .map { (source: $0.key, calendars: $0.value.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }) }
+            .sorted { $0.source.localizedCaseInsensitiveCompare($1.source) == .orderedAscending }
+    }
+
     private func refreshAuthorization() {
         isAuthorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
     }
@@ -38,8 +52,15 @@ final class CalendarFeed: ObservableObject {
     func buildFeed(now: Date = Date()) -> Data? {
         refreshAuthorization()
         guard isAuthorized else { return nil }
-        let predicate = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(Self.window), calendars: nil)
-        let events = store.events(matching: predicate)
+        let settings = AppSettings.shared
+        var calendars: [EKCalendar]? = nil
+        if !settings.calendarIDs.isEmpty {
+            calendars = store.calendars(for: .event).filter { settings.calendarIDs.contains($0.calendarIdentifier) }
+        }
+        // Sharing off, or every chosen calendar was deleted: send an empty list so the watch clears.
+        let skip = !settings.shareCalendar || calendars?.isEmpty == true
+        let predicate = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(Self.window), calendars: calendars)
+        let events = (skip ? [] : store.events(matching: predicate))
             .filter { $0.status != .canceled && $0.endDate > now }
             .sorted { $0.startDate < $1.startDate }
             .prefix(Self.maxEvents)

@@ -11,6 +11,7 @@ import android.os.CancellationSignal
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.wear.tiles.TileService
+import com.karanysingh.watchbridge.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -51,7 +52,7 @@ object WeatherRepository {
         }
         store.savePlace(place)
 
-        return runCatching { fetch(place) }
+        return runCatching { fetch(context, place) }
             .onSuccess {
                 store.save(it)
                 runCatching { TileService.getUpdater(context).requestUpdate(WeatherTileService::class.java) }
@@ -64,8 +65,12 @@ object WeatherRepository {
             .fold({ Outcome.OK }, { Outcome.NETWORK_ERROR })
     }
 
-    private suspend fun fetch(place: WeatherStore.Place): Weather = withContext(Dispatchers.IO) {
-        val fahrenheit = Locale.getDefault().country in setOf("US", "LR", "MM", "BS", "KY", "PW")
+    private suspend fun fetch(context: Context, place: WeatherStore.Place): Weather = withContext(Dispatchers.IO) {
+        val fahrenheit = when (AppSettings.get(context).current.unit) {
+            AppSettings.TempUnit.CELSIUS -> false
+            AppSettings.TempUnit.FAHRENHEIT -> true
+            AppSettings.TempUnit.AUTO -> Locale.getDefault().country in setOf("US", "LR", "MM", "BS", "KY", "PW")
+        }
         val url = buildString {
             append("https://api.open-meteo.com/v1/forecast")
             append("?latitude=").append(String.format(Locale.US, "%.2f", place.lat))

@@ -131,7 +131,9 @@ Changes:
 Other drains found, not changed:
 - The watch is still paired to the Android phone used for setup (its "companion"). Google Play services keeps trying to reach it (7.8 mAh in 7.5 h).
 - Wi-Fi adb (Wireless debugging) keeps Wi-Fi busier; turn it off when not developing.
-- [ ] Settings on both apps, plus a re-pair / reset option
+- [x] Settings on both apps, plus a re-pair / reset option
+  - Watch (Settings at the bottom of the home screen): notifications on/off, per-app mutes, health sync on/off + Sync now, weather on/off + units, power-saving link, Re-pair iPhone, Forget iPhone (tap twice), Debug (ping, test notification, log), version.
+  - iPhone (gear, top right): share calendar on/off and which calendars, Find my iPhone ring time, Apple Health access, pairing help, Restart Bluetooth service, log, version.
 
 **Results (2026-12-04), calendar:** an event added on the iPhone reached the watch within seconds of saving ✅ · agenda screen shows it with time and calendar colour ✅ · the events are saved on the watch, so they show while the iPhone is away ✅ · the tile shows the next events (checked on the watch) ✅ · the complication still has to be added to a watch face by hand.
 

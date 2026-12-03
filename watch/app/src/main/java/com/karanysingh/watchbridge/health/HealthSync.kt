@@ -18,6 +18,8 @@ class HealthSync(
     private val log: (String) -> Unit,
     /** Speed the Bluetooth link up while batches are going out. */
     private val setFastLink: (Boolean) -> Unit,
+    /** The "Sync to Apple Health" setting. */
+    private val isEnabled: () -> Boolean = { true },
 ) {
     companion object {
         const val BATCH = 15
@@ -63,7 +65,7 @@ class HealthSync(
     }
 
     fun sync() {
-        if (!ready || inFlightLastId != null) return
+        if (!ready || inFlightLastId != null || !isEnabled()) return
         val batch = store.oldest(BATCH)
         if (batch.isEmpty()) {
             if (sentThisRound > 0) {

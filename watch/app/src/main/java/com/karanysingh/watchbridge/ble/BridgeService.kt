@@ -32,6 +32,7 @@ import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.karanysingh.watchbridge.AppSettings
 import com.karanysingh.watchbridge.MainActivity
 import com.karanysingh.watchbridge.ams.AmsClient
 import com.karanysingh.watchbridge.ams.MediaBridge
@@ -45,6 +46,7 @@ import com.karanysingh.watchbridge.find.WatchFinder
 import com.karanysingh.watchbridge.health.HealthStore
 import com.karanysingh.watchbridge.health.HealthSync
 import com.karanysingh.watchbridge.health.PassiveHealth
+import com.karanysingh.watchbridge.weather.WeatherWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,6 +82,9 @@ class BridgeService : Service() {
         const val EXTRA_MEDIA_COMMAND = "command"
         const val ACTION_FIND_PHONE = "com.karanysingh.watchbridge.FIND_PHONE"
         const val ACTION_FOUND_WATCH = "com.karanysingh.watchbridge.FOUND_WATCH"
+        const val ACTION_SETTINGS_CHANGED = "com.karanysingh.watchbridge.SETTINGS_CHANGED"
+        /** Forget the iPhone on the watch, then scan and pair again. */
+        const val ACTION_REPAIR = "com.karanysingh.watchbridge.REPAIR"
         const val ACTION_CALENDAR_REFRESH = "com.karanysingh.watchbridge.CALENDAR_REFRESH"
         const val ACTION_HEALTH_SYNC = "com.karanysingh.watchbridge.HEALTH_SYNC"
         /** Re-register passive health monitoring (after the health permissions are granted). */
@@ -124,6 +129,9 @@ class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val healthStore by lazy { HealthStore.get(this) }
     private val calendar by lazy { CalendarStore.get(this) }
+    private val settings by lazy { AppSettings.get(this) }
+    /** The settings last applied, to see what changed. */
+    private lateinit var applied: AppSettings.Values
     private lateinit var health: HealthSync
 
     private var gatt: BluetoothGatt? = null
@@ -150,9 +158,14 @@ class BridgeService : Service() {
         )
         ancs = AncsClient(main, apps, ::writeControlPoint, ancsListener)
         media = MediaBridge(this) { command -> sendMediaCommand(command) }
-        health = HealthSync(main, healthStore, ::writeHealthUpload, BridgeState::log) { fast -> needFastLink("health", fast) }
+        applied = settings.current
+        health = HealthSync(
+            main, healthStore, ::writeHealthUpload, BridgeState::log,
+            setFastLink = { fast -> needFastLink("health", fast) },
+            isEnabled = { settings.current.health },
+        )
         healthStore.onNewData = { main.post { health.onNewData() } }
-        registerHealth()
+        if (applied.health) registerHealth()
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
@@ -170,8 +183,13 @@ class BridgeService : Service() {
             ACTION_TEST_NOTIFICATION -> requestTestNotification()
             ACTION_FIND_PHONE -> toggleFindPhone()
             ACTION_HEALTH_SYNC -> health.sync()
+            ACTION_SETTINGS_CHANGED -> applySettings()
+            ACTION_REPAIR -> {
+                forget()
+                begin()
+            }
             ACTION_CALENDAR_REFRESH -> if (sendCommand(BleSpec.Opcode.CALENDAR_REQUEST, "calendar request")) BridgeState.log("→ asked iPhone for the calendar")
-            ACTION_HEALTH_REGISTER -> registerHealth()
+            ACTION_HEALTH_REGISTER -> if (settings.current.health) registerHealth()
             ACTION_FOUND_WATCH -> {
                 stopRinging()
                 sendCommand(BleSpec.Opcode.FIND_WATCH_STOP, "found watch")
@@ -298,6 +316,7 @@ class BridgeService : Service() {
         fastLink = true
         fastReasons.clear()
         fastReasons += "setup"
+        if (!settings.current.lowPowerLink) fastReasons += "user"
         if (::health.isInitialized) health.onLinkDown()
         queue.clear()
         if (::ancs.isInitialized) ancs.reset()
@@ -492,7 +511,8 @@ class BridgeService : Service() {
             main.post {
                 if (g != gatt || value.isEmpty()) return@post
                 when (characteristic.uuid) {
-                    BleSpec.Ancs.NOTIFICATION_SOURCE -> ancs.onNotificationSource(value)
+                    // When notifications are off, ignore new ones (no attribute fetches either).
+                    BleSpec.Ancs.NOTIFICATION_SOURCE -> if (settings.current.notifications) ancs.onNotificationSource(value)
                     BleSpec.Ancs.DATA_SOURCE -> ancs.onDataSource(value)
                     BleSpec.Bridge.COMMAND -> handleCommand(value)
                     BleSpec.Ams.REMOTE_COMMAND -> AmsClient.onRemoteCommand(value)
@@ -569,6 +589,37 @@ class BridgeService : Service() {
         if (g == null || upload == null) return false
         enqueueWrite(g, upload, bytes, "health upload", onFailed)
         return true
+    }
+
+    /** Applies whatever changed since the last time (the UI sends ACTION_SETTINGS_CHANGED after each change). */
+    private fun applySettings() {
+        val old = applied
+        val new = settings.current
+        applied = new
+        if (old.notifications != new.notifications) {
+            if (!new.notifications) mirror.clearAll()
+            BridgeState.log(if (new.notifications) "Notifications on" else "Notifications off")
+        }
+        if (old.health != new.health) {
+            if (new.health) {
+                registerHealth()
+                health.sync()
+            } else {
+                scope.launch {
+                    runCatching { PassiveHealth.unregister(this@BridgeService) }
+                    BridgeState.log("Health: stopped collecting")
+                }
+            }
+        }
+        if (old.weather != new.weather || old.unit != new.unit) {
+            if (new.weather) {
+                WeatherWorker.schedule(this)
+                WeatherWorker.refreshNow(this)
+            } else {
+                WeatherWorker.cancel(this)
+            }
+        }
+        if (old.lowPowerLink != new.lowPowerLink) needFastLink("user", !new.lowPowerLink)
     }
 
     private fun registerHealth() {

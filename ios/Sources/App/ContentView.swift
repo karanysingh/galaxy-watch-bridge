@@ -109,23 +109,18 @@ struct ContentView: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-
-                Section("Log") {
-                    if bridge.log.isEmpty {
-                        Text("Nothing yet").foregroundStyle(.secondary)
-                    }
-                    ForEach(bridge.log) { line in
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(line.date, format: .dateTime.hour().minute().second())
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                            Text(line.text)
-                                .font(.callout)
-                        }
-                    }
-                }
             }
             .navigationTitle("Watch Bridge")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
         }
     }
 }

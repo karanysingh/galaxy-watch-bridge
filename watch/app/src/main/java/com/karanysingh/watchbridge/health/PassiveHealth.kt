@@ -50,6 +50,11 @@ object PassiveHealth {
         return types.mapNotNull { wanted[it] }
     }
 
+    /** Stops background collection (the "Sync to Apple Health" setting was turned off). */
+    suspend fun unregister(context: Context) {
+        HealthServices.getClient(context).passiveMonitoringClient.clearPassiveListenerServiceAsync().await()
+    }
+
     /** Converts Health Services data points into store rows. */
     fun toSamples(container: DataPointContainer): List<HealthStore.Sample> {
         val boot = Instant.ofEpochMilli(System.currentTimeMillis() - SystemClock.elapsedRealtime())

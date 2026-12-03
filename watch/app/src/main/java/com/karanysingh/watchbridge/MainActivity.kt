@@ -20,6 +20,9 @@ import com.karanysingh.watchbridge.ble.BridgeState
 import com.karanysingh.watchbridge.calendar.CalendarStore
 import com.karanysingh.watchbridge.health.HealthStore
 import com.karanysingh.watchbridge.ui.AgendaScreen
+import com.karanysingh.watchbridge.ui.AppsScreen
+import com.karanysingh.watchbridge.ui.DebugScreen
+import com.karanysingh.watchbridge.ui.SettingsScreen
 import com.karanysingh.watchbridge.weather.WeatherStore
 import com.karanysingh.watchbridge.weather.WeatherWorker
 import com.karanysingh.watchbridge.ui.HomeScreen
@@ -81,25 +84,60 @@ class MainActivity : ComponentActivity() {
                 AgendaScreen(feed = calendarFeed, onRefresh = { BridgeService.start(this, BridgeService.ACTION_CALENDAR_REFRESH) })
                 return@setContent
             }
-            HomeScreen(
-                state = state,
-                apps = apps,
-                nowPlaying = nowPlaying,
-                health = healthStats,
-                calendar = calendarFeed,
-                weather = weather,
-                onRefreshWeather = { WeatherWorker.refreshNow(this) },
-                onOpenAgenda = { screen = "agenda" },
-                onSyncHealth = { BridgeService.start(this, BridgeService.ACTION_HEALTH_SYNC) },
-                onOpenMedia = { screen = "media" },
-                onConnect = { connect() },
-                onPing = { BridgeService.start(this, BridgeService.ACTION_PING) },
-                onTestNotification = { BridgeService.start(this, BridgeService.ACTION_TEST_NOTIFICATION) },
-                onFindPhone = { BridgeService.start(this, BridgeService.ACTION_FIND_PHONE) },
-                onFoundWatch = { BridgeService.start(this, BridgeService.ACTION_FOUND_WATCH) },
-                onToggleApp = { app -> registry.setMuted(app.id, !app.muted) },
-                onForget = { BridgeService.start(this, BridgeService.ACTION_FORGET) },
-            )
+            val settings by AppSettings.get(this).values.collectAsState()
+            when (screen) {
+                "settings" -> {
+                    BackHandler { screen = "home" }
+                    SettingsScreen(
+                        settings = settings,
+                        apps = apps,
+                        health = healthStats,
+                        state = state,
+                        appVersion = appVersion(),
+                        onChange = { change ->
+                            AppSettings.get(this).update(change)
+                            BridgeService.start(this, BridgeService.ACTION_SETTINGS_CHANGED)
+                        },
+                        onOpenApps = { screen = "apps" },
+                        onSyncHealth = { BridgeService.start(this, BridgeService.ACTION_HEALTH_SYNC) },
+                        onRepair = {
+                            BridgeService.start(this, BridgeService.ACTION_REPAIR)
+                            screen = "home"
+                        },
+                        onForget = {
+                            BridgeService.start(this, BridgeService.ACTION_FORGET)
+                            screen = "home"
+                        },
+                        onOpenDebug = { screen = "debug" },
+                    )
+                }
+                "apps" -> {
+                    BackHandler { screen = "settings" }
+                    AppsScreen(apps = apps, onToggleApp = { app -> registry.setMuted(app.id, !app.muted) })
+                }
+                "debug" -> {
+                    BackHandler { screen = "settings" }
+                    DebugScreen(
+                        state = state,
+                        onPing = { BridgeService.start(this, BridgeService.ACTION_PING) },
+                        onTestNotification = { BridgeService.start(this, BridgeService.ACTION_TEST_NOTIFICATION) },
+                    )
+                }
+                else -> HomeScreen(
+                    state = state,
+                    settings = settings,
+                    nowPlaying = nowPlaying,
+                    calendar = calendarFeed,
+                    weather = weather,
+                    onConnect = { connect() },
+                    onFindPhone = { BridgeService.start(this, BridgeService.ACTION_FIND_PHONE) },
+                    onFoundWatch = { BridgeService.start(this, BridgeService.ACTION_FOUND_WATCH) },
+                    onOpenMedia = { screen = "media" },
+                    onOpenAgenda = { screen = "agenda" },
+                    onRefreshWeather = { WeatherWorker.refreshNow(this) },
+                    onOpenSettings = { screen = "settings" },
+                )
+            }
         }
         // Resume the background connection whenever the app opens.
         WeatherWorker.schedule(this)
@@ -149,4 +187,7 @@ class MainActivity : ComponentActivity() {
         if (hasBluetooth()) BridgeService.start(this) else requestPermissions.launch(permissions)
     }
 
+
+    private fun appVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
 }

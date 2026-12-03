@@ -16,6 +16,7 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.karanysingh.watchbridge.AppSettings
 import java.util.Date
 
 /** Tile: current weather and the next few hours. Tap to refresh. */
@@ -32,6 +33,13 @@ class WeatherTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val state = WeatherStore.get(this).state.value
+        if (!AppSettings.get(this).current.weather) {
+            val off = TileBuilders.Tile.Builder()
+                .setResourcesVersion(RESOURCES)
+                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(null, "Weather is off. Turn it on in Watch Bridge settings.", refreshing = false, tappable = false)))
+                .build()
+            return Futures.immediateFuture(off)
+        }
         val weather = state.weather
         val tapped = requestParams.currentState.lastClickableId == REFRESH_ID
         val stale = weather == null || System.currentTimeMillis() - weather.fetchedAtMillis > STALE_MS
@@ -48,7 +56,7 @@ class WeatherTileService : TileService() {
     override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
         Futures.immediateFuture(ResourceBuilders.Resources.Builder().setVersion(RESOURCES).build())
 
-    private fun layout(weather: Weather?, problem: String?, refreshing: Boolean): LayoutElement {
+    private fun layout(weather: Weather?, problem: String?, refreshing: Boolean, tappable: Boolean = true): LayoutElement {
         val column = LayoutElementBuilders.Column.Builder()
             .setWidth(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -56,7 +64,7 @@ class WeatherTileService : TileService() {
         if (weather == null) {
             column.addContent(text("Weather", 14f, ACCENT, bold = true))
                 .addContent(spacer(8f))
-                .addContent(text(if (refreshing) "Loading…" else problem ?: "Tap to load", 14f, WHITE, lines = 2))
+                .addContent(text(if (refreshing) "Loading…" else problem ?: "Tap to load", 14f, WHITE, lines = 3))
         } else {
             val now = System.currentTimeMillis() / 1000
             column.addContent(text(weather.place ?: "Weather", 13f, ACCENT, bold = true))
@@ -105,7 +113,7 @@ class WeatherTileService : TileService() {
             .setHeight(expand())
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
-                    .setClickable(refresh)
+                    .apply { if (tappable) setClickable(refresh) }
                     .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(20f)).setEnd(dp(20f)).build())
                     .build(),
             )

@@ -96,6 +96,16 @@ final class BridgePeripheral: NSObject, ObservableObject {
         append("Stopped find-my-phone sound")
     }
 
+    /// Settings → Restart Bluetooth service: publish the service again. The watch sees
+    /// "services changed", rediscovers and resubscribes.
+    func restartService() {
+        append("Restarting Bluetooth service")
+        manager.stopAdvertising()
+        isAdvertising = false
+        serviceAdded = false
+        addServiceIfNeeded()
+    }
+
     // MARK: - Battery
 
     /// [percent 0–100, flags (bit 0 = charging)]; percent 255 = unknown (Simulator).

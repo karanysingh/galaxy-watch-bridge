@@ -11,7 +11,6 @@ final class FindPhoneAlarm {
     private(set) var isRinging = false
 
     private static let notificationId = "find-phone"
-    private static let maxDuration: Duration = .seconds(60)
 
     func start() {
         guard !isRinging else { return }
@@ -43,7 +42,7 @@ final class FindPhoneAlarm {
         )
 
         autoStop = Task { [weak self] in
-            try? await Task.sleep(for: Self.maxDuration)
+            try? await Task.sleep(for: .seconds(AppSettings.shared.ringSeconds))
             guard !Task.isCancelled else { return }
             self?.stop()
         }

@@ -49,5 +49,5 @@ First time on a new machine, create the two personal settings files (both ignore
 - [x] Phase 4: media controls (bezel volume still to try by hand)
 - [x] Phase 5: iOS app's own Bluetooth service (find phone/watch, battery, clock check)
 - [ ] Phase 6: health sync to Apple Health (working; 12-hour disconnect test left)
-- [ ] Phase 7: calendar and quality of life (calendar and weather done; battery tuning and settings left)
+- [ ] Phase 7: calendar and quality of life (calendar, weather and settings done; battery measurement left)
 - [ ] Phase 8: packaging
