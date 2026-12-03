@@ -1,0 +1,45 @@
+# Bridge Bluetooth spec (v1)
+
+This is the single source of truth for every Bluetooth ID the two apps use. Change this file first, then:
+- `watch/app/src/main/java/com/karanysingh/watchbridge/ble/BleSpec.kt`
+- `ios/Sources/BLE/BleSpec.swift`
+
+## Bridge service (hosted by the iOS app, used by the watch)
+
+| Name | UUID | Properties | Direction | Payload |
+|---|---|---|---|---|
+| **Service** | `B0AA6259-9F6D-40BC-A294-207643FA4310` | — | — | Advertised by the iOS app while in pairing mode |
+| `Version` | `2829D19F-580B-49E2-884F-068719DCDDD7` | read | phone → watch | `u8 protocolVersion` (= 1) |
+| `Command` | `A5FC6324-EECE-4D17-B131-AE7C366CC1CA` | write, notify | both | `u8 opcode` + payload (see below) |
+| `HealthUpload` | `6EF2B502-99F3-45D8-9052-B98C6BA8C655` | write | watch → phone | split into numbered pieces (Phase 6) |
+| `HealthAck` | `D06682AA-7CE9-4C14-B5A2-0151E5669DE8` | notify | phone → watch | `u64 lastConfirmedId` (Phase 6) |
+| `PhoneBattery` | `B706A6AD-C24E-4EB5-8B24-24995FE86836` | read, notify | phone → watch | `u8 percent` (255 = unknown), `u8 flags` (bit 0 = charging) |
+| `Calendar` | `3967B8B8-999B-433D-A9E0-1F898302592E` | read, notify | phone → watch | split into numbered pieces (Phase 7) |
+
+All values that need security require an encrypted (paired) connection. Reading `Version` from the watch is enough to trigger the iOS Pair popup.
+
+### Command opcodes
+
+| Opcode | Name | Sender | Payload |
+|---|---|---|---|
+| `0x01` | `PING` | either | none |
+| `0x02` | `PONG` | either | none |
+| `0x10` | `FIND_PHONE_START` | watch | none |
+| `0x11` | `FIND_PHONE_STOP` | either | none. The iPhone sends it when the sound is stopped on the iPhone |
+| `0x20` | `FIND_WATCH_START` | phone | none |
+| `0x21` | `FIND_WATCH_STOP` | either | none. The watch sends it when "Found it" is tapped |
+| `0x30` | `TEST_NOTIFICATION` | watch | none. Debug: the iOS app posts a local notification, which comes back to the watch over ANCS |
+
+## Apple services (built into iOS, used by the watch)
+
+| Service | UUID |
+|---|---|
+| ANCS service | `7905F431-B5CE-4E99-A40F-4B1E122D00D0` |
+| ANCS Notification Source | `9FBF120D-6301-42D9-8C58-25E699A21DBD` |
+| ANCS Control Point | `69D1D8F3-45E1-49A8-9821-9BBDFDAAD9D9` |
+| ANCS Data Source | `22EAC6E9-24D6-4BB5-BE44-B36ACE7C7BFB` |
+| AMS service | `89D3502B-0F36-433A-8EF4-C502AD55F8DC` |
+| AMS Remote Command | `9B3C81D8-57B1-4A8A-B8DF-0E56F7CA51C2` |
+| AMS Entity Update | `2F7CABCE-808D-411F-9A0C-BB92BA96C102` |
+| AMS Entity Attribute | `C6B2F38C-23AB-46D8-A6AB-A3A870BBD5D7` |
+| Current Time Service | `0x1805` (Current Time value `0x2A2B`) |

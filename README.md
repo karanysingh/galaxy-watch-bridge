@@ -1,0 +1,50 @@
+# Galaxy Watch Bridge
+
+Use a **Samsung Galaxy Watch 5** (Wear OS 4 or 5, depending on updates) with an **iPhone**, which Samsung does not officially support.
+
+The bridge is two small apps that talk directly over Bluetooth Low Energy (BLE). There's no cloud and no Samsung phone software:
+
+| Part | Language | Runs on | Job |
+|---|---|---|---|
+| `watch/` | Kotlin | Galaxy Watch 5 | Connects to the iPhone; shows notifications, media controls, health, tiles |
+| `ios/` | Swift / SwiftUI | iPhone | Hosts a custom Bluetooth service for health → Apple Health, find my phone, battery, calendar |
+
+## Run
+
+```bash
+scripts/watch-run.sh 192.168.0.9:<port>   # build, install and launch on the watch
+scripts/ios-run.sh                        # build, install and launch on the iPhone
+```
+
+- Bluetooth IDs: [spec/BLE_SPEC.md](spec/BLE_SPEC.md) (mirrored in `BleSpec.kt` / `BleSpec.swift`)
+- Watch app: Kotlin + Compose for Wear OS, minimum SDK 33, built with JDK 21 / Gradle 8.11.1 / AGP 8.7.3
+- iOS app: SwiftUI, iOS 17+, generated with XcodeGen (`ios/project.yml`)
+
+## Docs
+
+- [docs/FEATURES.md](docs/FEATURES.md): every feature Android gives the watch, and what's possible on iPhone
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the two apps connect and what each one does
+- [docs/PLAN.md](docs/PLAN.md): step-by-step build plan with a check for each phase
+- [docs/RISKS.md](docs/RISKS.md): known risks and open questions
+
+## Device
+
+| | |
+|---|---|
+| Model | Galaxy Watch5 44mm (`SM-R910`, codename `heartblue`) |
+| OS | Wear OS 4 / One UI Watch 5 (Android 13, API 33) |
+| Build | `R910XXU1BXB7`, security patch 2024-03-01 |
+| Bluetooth name | Galaxy Watch5 (TPPJ) |
+| ADB | Already paired with this Mac. The connect port changes; read it from Settings → Developer options → Wireless debugging, then run `adb connect 192.168.0.9:<port>` |
+
+## Status
+
+- [x] Phase 0: one-time watch setup (ADB over Wi-Fi working)
+- [x] Phase 1: tools and empty apps (running on both the watch and the iPhone)
+- [ ] Phase 2: Bluetooth connection and pairing (working; out-of-range and reboot tests left)
+- [ ] Phase 3: iPhone notifications on the watch (working with test notifications; real apps, calls and actions left to test)
+- [x] Phase 4: media controls (bezel volume still to try by hand)
+- [x] Phase 5: iOS app's own Bluetooth service (find phone/watch, battery, clock check)
+- [ ] Phase 6: health sync to Apple Health
+- [ ] Phase 7: calendar and quality of life
+- [ ] Phase 8: packaging

@@ -1,0 +1,79 @@
+package com.karanysingh.watchbridge
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.karanysingh.watchbridge.ams.AmsClient
+import androidx.core.content.ContextCompat
+import com.karanysingh.watchbridge.ancs.AppRegistry
+import com.karanysingh.watchbridge.ble.BridgeService
+import com.karanysingh.watchbridge.ble.BridgeState
+import com.karanysingh.watchbridge.ui.HomeScreen
+import com.karanysingh.watchbridge.ui.MediaScreen
+
+class MainActivity : ComponentActivity() {
+
+    companion object {
+        const val EXTRA_SCREEN = "screen"
+    }
+
+    private val permissions = arrayOf(
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.POST_NOTIFICATIONS,
+    )
+
+    private val requestPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            BridgeService.start(this)
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val state by BridgeState.state.collectAsState()
+            val registry = AppRegistry.get(this)
+            val apps by registry.apps.collectAsState()
+            val nowPlaying by AmsClient.state.collectAsState()
+            var screen by rememberSaveable { mutableStateOf(intent.getStringExtra(EXTRA_SCREEN) ?: "home") }
+
+            if (screen == "media") {
+                BackHandler { screen = "home" }
+                MediaScreen(np = nowPlaying, onCommand = { BridgeService.media(this, it) })
+                return@setContent
+            }
+            HomeScreen(
+                state = state,
+                apps = apps,
+                nowPlaying = nowPlaying,
+                onOpenMedia = { screen = "media" },
+                onConnect = { connect() },
+                onPing = { BridgeService.start(this, BridgeService.ACTION_PING) },
+                onTestNotification = { BridgeService.start(this, BridgeService.ACTION_TEST_NOTIFICATION) },
+                onFindPhone = { BridgeService.start(this, BridgeService.ACTION_FIND_PHONE) },
+                onFoundWatch = { BridgeService.start(this, BridgeService.ACTION_FOUND_WATCH) },
+                onToggleApp = { app -> registry.setMuted(app.id, !app.muted) },
+                onForget = { BridgeService.start(this, BridgeService.ACTION_FORGET) },
+            )
+        }
+        // Resume the background connection whenever the app opens.
+        if (hasPermissions()) BridgeService.start(this)
+    }
+
+    private fun connect() {
+        if (hasPermissions()) BridgeService.start(this) else requestPermissions.launch(permissions)
+    }
+
+    private fun hasPermissions() = permissions.all {
+        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    }
+}
