@@ -44,4 +44,7 @@ dependencies {
     implementation(libs.wear.compose.foundation)
     implementation(libs.health.services)
     implementation(libs.kotlinx.coroutines.guava)
+    implementation(libs.wear.tiles)
+    implementation(libs.wear.protolayout)
+    implementation(libs.wear.complications.data.source)
 }

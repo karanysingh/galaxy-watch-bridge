@@ -24,6 +24,7 @@ object BleSpec {
         const val FIND_WATCH_START: Byte = 0x20
         const val FIND_WATCH_STOP: Byte = 0x21
         const val TEST_NOTIFICATION: Byte = 0x30
+        const val CALENDAR_REQUEST: Byte = 0x40
     }
 
     object Ancs {

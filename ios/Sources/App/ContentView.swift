@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var bridge: BridgePeripheral
     @EnvironmentObject private var health: HealthWriter
+    @EnvironmentObject private var calendar: CalendarFeed
 
     var body: some View {
         NavigationStack {
@@ -76,6 +77,24 @@ struct ContentView: View {
                     }
                 }
 
+                Section("Calendar") {
+                    if calendar.isAuthorized {
+                        if let sent = calendar.lastSent {
+                            LabeledContent("Sent to watch") {
+                                Text("\(calendar.lastEventCount) events, ") + Text(sent, style: .relative) + Text(" ago")
+                            }
+                        } else {
+                            Text("Sent when the watch connects").foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Button {
+                            Task { await calendar.requestAccess() }
+                        } label: {
+                            Label("Share calendar with watch", systemImage: "calendar")
+                        }
+                    }
+                }
+
                 Section("iPhone") {
                     LabeledContent("Bluetooth", value: bridge.bluetoothState.label)
                     LabeledContent("Visible to watch", value: bridge.isAdvertising ? "Yes" : "No")
@@ -113,6 +132,7 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .environmentObject(BridgePeripheral(health: HealthWriter()))
+        .environmentObject(BridgePeripheral(health: HealthWriter(), calendar: CalendarFeed()))
+        .environmentObject(CalendarFeed())
         .environmentObject(HealthWriter())
 }

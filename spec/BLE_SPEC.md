@@ -14,7 +14,7 @@ This is the single source of truth for every Bluetooth ID the two apps use. Chan
 | `HealthUpload` | `6EF2B502-99F3-45D8-9052-B98C6BA8C655` | write (encrypted) | watch → phone | one batch, see below |
 | `HealthAck` | `D06682AA-7CE9-4C14-B5A2-0151E5669DE8` | notify | phone → watch | `u32 lastSavedId` (LE), sent after Apple Health saved the batch |
 | `PhoneBattery` | `B706A6AD-C24E-4EB5-8B24-24995FE86836` | read, notify | phone → watch | `u8 percent` (255 = unknown), `u8 flags` (bit 0 = charging) |
-| `Calendar` | `3967B8B8-999B-433D-A9E0-1F898302592E` | read, notify | phone → watch | split into numbered pieces (Phase 7) |
+| `Calendar` | `3967B8B8-999B-433D-A9E0-1F898302592E` | notify | phone → watch | upcoming events, split into numbered pieces, see below |
 
 All values that need security require an encrypted (paired) connection. Reading `Version` from the watch is enough to trigger the iOS Pair popup.
 
@@ -33,6 +33,31 @@ One write = one batch: `u8 count`, then `count` records of 16 bytes, all little-
 
 At most 15 records per batch (1 + 15 × 16 = 241 bytes, fits MTU 247). The watch sends one batch, waits for `HealthAck`, deletes every record with `id ≤ lastSavedId`, then sends the next. Nothing is deleted unless Apple Health saved it. The iPhone writes each sample with a sync identifier (`watch-<type>-<start>`), so a batch that is re-sent after a lost ack doesn't create duplicates.
 
+### Calendar (v1)
+
+The iPhone sends the events of the next 24 hours (plus any still in progress) as one **feed**, split into numbered notifications on `Calendar`. It sends the feed when the watch subscribes, when the iPhone's calendar changes, every 15 minutes while connected, and when the watch sends `CALENDAR_REQUEST`.
+
+Each notification is one piece: `u8 feedId`, `u8 index` (0-based), `u8 count`, then up to `maximumUpdateValueLength − 3` bytes of the feed. The watch joins pieces `0…count−1` of the same `feedId` and drops an unfinished feed when a new `feedId` starts. The newest complete feed replaces the old list entirely.
+
+Feed (little-endian):
+
+| Field | Notes |
+|---|---|
+| `u8 version` | 1 |
+| `u32 generatedAt` | Unix seconds |
+| `u8 count` | at most 20 events, sorted by start |
+| events × count | below |
+
+Event:
+
+| Field | Notes |
+|---|---|
+| `u32 start`, `u32 end` | Unix seconds |
+| `u8 flags` | bit 0 = all day |
+| `u8 r, g, b` | calendar colour |
+| `u8 titleLength` + UTF-8 title | at most 64 bytes, cut on a character boundary |
+| `u8 locationLength` + UTF-8 location | at most 48 bytes; 0 if none |
+
 ### Command opcodes
 
 | Opcode | Name | Sender | Payload |
@@ -44,6 +69,7 @@ At most 15 records per batch (1 + 15 × 16 = 241 bytes, fits MTU 247). The watch
 | `0x20` | `FIND_WATCH_START` | phone | none |
 | `0x21` | `FIND_WATCH_STOP` | either | none. The watch sends it when "Found it" is tapped |
 | `0x30` | `TEST_NOTIFICATION` | watch | none. Debug: the iOS app posts a local notification, which comes back to the watch over ANCS |
+| `0x40` | `CALENDAR_REQUEST` | watch | none. Asks the iPhone to send the calendar feed now |
 
 ## Apple services (built into iOS, used by the watch)
 

@@ -40,6 +40,7 @@ import com.karanysingh.watchbridge.ancs.AppRegistry
 import com.karanysingh.watchbridge.ancs.IosNotification
 import com.karanysingh.watchbridge.ancs.NotificationMirror
 import com.karanysingh.watchbridge.ble.BridgeState.Phase
+import com.karanysingh.watchbridge.calendar.CalendarStore
 import com.karanysingh.watchbridge.find.WatchFinder
 import com.karanysingh.watchbridge.health.HealthStore
 import com.karanysingh.watchbridge.health.HealthSync
@@ -79,6 +80,7 @@ class BridgeService : Service() {
         const val EXTRA_MEDIA_COMMAND = "command"
         const val ACTION_FIND_PHONE = "com.karanysingh.watchbridge.FIND_PHONE"
         const val ACTION_FOUND_WATCH = "com.karanysingh.watchbridge.FOUND_WATCH"
+        const val ACTION_CALENDAR_REFRESH = "com.karanysingh.watchbridge.CALENDAR_REFRESH"
         const val ACTION_HEALTH_SYNC = "com.karanysingh.watchbridge.HEALTH_SYNC"
         /** Re-register passive health monitoring (after the health permissions are granted). */
         const val ACTION_HEALTH_REGISTER = "com.karanysingh.watchbridge.HEALTH_REGISTER"
@@ -119,6 +121,7 @@ class BridgeService : Service() {
     private val finder by lazy { WatchFinder(this, main) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val healthStore by lazy { HealthStore.get(this) }
+    private val calendar by lazy { CalendarStore.get(this) }
     private lateinit var health: HealthSync
 
     private var gatt: BluetoothGatt? = null
@@ -161,6 +164,7 @@ class BridgeService : Service() {
             ACTION_TEST_NOTIFICATION -> requestTestNotification()
             ACTION_FIND_PHONE -> toggleFindPhone()
             ACTION_HEALTH_SYNC -> health.sync()
+            ACTION_CALENDAR_REFRESH -> if (sendCommand(BleSpec.Opcode.CALENDAR_REQUEST, "calendar request")) BridgeState.log("→ asked iPhone for the calendar")
             ACTION_HEALTH_REGISTER -> registerHealth()
             ACTION_FOUND_WATCH -> {
                 stopRinging()
@@ -342,6 +346,8 @@ class BridgeService : Service() {
             enqueueRead(g, battery)
             enqueueSubscribe(g, battery)
         }
+        // Subscribing makes the iPhone send the calendar feed.
+        bridge?.getCharacteristic(BleSpec.Bridge.CALENDAR)?.let { enqueueSubscribe(g, it) }
         bridge?.getCharacteristic(BleSpec.Bridge.HEALTH_ACK)?.let { ack ->
             health.onLinkDown() // new link: forget any batch that was in flight
             enqueueSubscribe(g, ack)
@@ -476,6 +482,7 @@ class BridgeService : Service() {
                     BleSpec.Ams.ENTITY_UPDATE -> AmsClient.onEntityUpdate(value)
                     BleSpec.Bridge.PHONE_BATTERY -> onPhoneBattery(value)
                     BleSpec.Bridge.HEALTH_ACK -> health.onAck(value)
+                    BleSpec.Bridge.CALENDAR -> calendar.onPiece(value)?.let { BridgeState.log("← calendar: $it events") }
                 }
             }
         }
@@ -783,6 +790,7 @@ class BridgeService : Service() {
         BleSpec.Bridge.PHONE_BATTERY -> "iPhone battery"
         BleSpec.Bridge.HEALTH_UPLOAD -> "Health upload"
         BleSpec.Bridge.HEALTH_ACK -> "Health ack"
+        BleSpec.Bridge.CALENDAR -> "Calendar"
         BleSpec.Cts.CURRENT_TIME -> "iPhone time"
         else -> uuid.toString().take(8)
     }

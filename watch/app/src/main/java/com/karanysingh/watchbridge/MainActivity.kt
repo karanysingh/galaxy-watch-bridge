@@ -17,7 +17,9 @@ import androidx.core.content.ContextCompat
 import com.karanysingh.watchbridge.ancs.AppRegistry
 import com.karanysingh.watchbridge.ble.BridgeService
 import com.karanysingh.watchbridge.ble.BridgeState
+import com.karanysingh.watchbridge.calendar.CalendarStore
 import com.karanysingh.watchbridge.health.HealthStore
+import com.karanysingh.watchbridge.ui.AgendaScreen
 import com.karanysingh.watchbridge.ui.HomeScreen
 import com.karanysingh.watchbridge.ui.MediaScreen
 
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
             val apps by registry.apps.collectAsState()
             val nowPlaying by AmsClient.state.collectAsState()
             val healthStats by HealthStore.get(this).stats.collectAsState()
+            val calendarFeed by CalendarStore.get(this).feed.collectAsState()
             var screen by rememberSaveable { mutableStateOf(intent.getStringExtra(EXTRA_SCREEN) ?: "home") }
 
             if (screen == "media") {
@@ -63,11 +66,18 @@ class MainActivity : ComponentActivity() {
                 MediaScreen(np = nowPlaying, onCommand = { BridgeService.media(this, it) })
                 return@setContent
             }
+            if (screen == "agenda") {
+                BackHandler { screen = "home" }
+                AgendaScreen(feed = calendarFeed, onRefresh = { BridgeService.start(this, BridgeService.ACTION_CALENDAR_REFRESH) })
+                return@setContent
+            }
             HomeScreen(
                 state = state,
                 apps = apps,
                 nowPlaying = nowPlaying,
                 health = healthStats,
+                calendar = calendarFeed,
+                onOpenAgenda = { screen = "agenda" },
                 onSyncHealth = { BridgeService.start(this, BridgeService.ACTION_HEALTH_SYNC) },
                 onOpenMedia = { screen = "media" },
                 onConnect = { connect() },

@@ -46,5 +46,5 @@ scripts/ios-run.sh                        # build, install and launch on the iPh
 - [x] Phase 4: media controls (bezel volume still to try by hand)
 - [x] Phase 5: iOS app's own Bluetooth service (find phone/watch, battery, clock check)
 - [ ] Phase 6: health sync to Apple Health (working; 12-hour disconnect test left)
-- [ ] Phase 7: calendar and quality of life
+- [ ] Phase 7: calendar and quality of life (calendar done; weather, battery tuning and settings left)
 - [ ] Phase 8: packaging

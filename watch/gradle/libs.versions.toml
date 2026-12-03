@@ -8,6 +8,9 @@ coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 healthServices = "1.0.0"
 coroutinesGuava = "1.8.1"
+tiles = "1.4.1"
+protolayout = "1.2.1"
+complications = "1.2.1"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -19,6 +22,9 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 wear-compose-material = { module = "androidx.wear.compose:compose-material", version.ref = "wearCompose" }
 health-services = { module = "androidx.health:health-services-client", version.ref = "healthServices" }
 kotlinx-coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutinesGuava" }
+wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "tiles" }
+wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "protolayout" }
+wear-complications-data-source = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "complications" }
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
 
 [plugins]

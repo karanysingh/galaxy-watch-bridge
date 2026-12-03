@@ -24,7 +24,9 @@ import com.karanysingh.watchbridge.ams.AmsClient
 import com.karanysingh.watchbridge.ancs.AppRegistry
 import com.karanysingh.watchbridge.ble.BridgeState
 import com.karanysingh.watchbridge.ble.BridgeState.Phase
+import com.karanysingh.watchbridge.calendar.CalendarStore
 import com.karanysingh.watchbridge.health.HealthStore
+import androidx.compose.ui.platform.LocalContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -34,6 +36,8 @@ fun HomeScreen(
     apps: List<AppRegistry.App>,
     nowPlaying: AmsClient.NowPlaying,
     health: HealthStore.Stats,
+    calendar: CalendarStore.Feed,
+    onOpenAgenda: () -> Unit,
     onSyncHealth: () -> Unit,
     onOpenMedia: () -> Unit,
     onConnect: () -> Unit,
@@ -173,6 +177,28 @@ fun HomeScreen(
                         }
                     }
                     else -> Unit
+                }
+
+                if (calendar.receivedAtMillis != null) {
+                    item {
+                        val context = LocalContext.current
+                        val nowSec = System.currentTimeMillis() / 1000
+                        val upcoming = calendar.events.filter { it.endSec > nowSec }
+                        val next = upcoming.firstOrNull { !it.allDay } ?: upcoming.firstOrNull()
+                        Chip(
+                            onClick = onOpenAgenda,
+                            label = { Text("Calendar") },
+                            secondaryLabel = {
+                                Text(
+                                    next?.let { "${it.timeLabel(context, nowSec)} ${it.title}" } ?: "Nothing coming up",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            colors = ChipDefaults.primaryChipColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
 
                 if (apps.isNotEmpty()) {

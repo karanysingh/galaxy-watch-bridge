@@ -22,5 +22,6 @@ enum BleSpec {
         case findWatchStart = 0x20
         case findWatchStop = 0x21
         case testNotification = 0x30
+        case calendarRequest = 0x40
     }
 }

@@ -115,11 +115,13 @@ Notes:
 
 ## Phase 7: Calendar and quality of life
 
-- [ ] iOS: read the calendar and send the next 24 hours of events to the watch
-- [ ] Watch: calendar tile and complication
+- [x] iOS: read the calendar and send the next 24 hours of events to the watch (`CalendarFeed`; sent on connect, on calendar changes, every 15 min, and on request)
+- [x] Watch: calendar tile and complication (`CalendarTileService`, `NextEventComplicationService`, plus an agenda screen in the app)
 - [ ] Watch: weather tile (fetched over Wi-Fi)
 - [ ] Battery tuning: measure daily drain, adjust scanning and connection settings
 - [ ] Settings on both apps, plus a re-pair / reset option
+
+**Results (2026-12-04), calendar:** an event added on the iPhone reached the watch within seconds of saving ✅ · agenda screen shows it with time and calendar colour ✅ · the events are saved on the watch, so they show while the iPhone is away ✅ · the tile shows the next events (checked on the watch) ✅ · the complication still has to be added to a watch face by hand.
 
 **Check:** the watch lasts a full day with everything on.
 
