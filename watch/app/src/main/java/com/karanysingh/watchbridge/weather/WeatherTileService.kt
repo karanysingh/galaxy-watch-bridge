@@ -24,7 +24,7 @@ class WeatherTileService : TileService() {
     companion object {
         private const val RESOURCES = "1"
         private const val REFRESH_ID = "refresh"
-        private const val STALE_MS = 45 * 60 * 1000L
+        private const val STALE_MS = 90 * 60 * 1000L
         private const val WHITE = 0xFFFFFFFF.toInt()
         private const val GREY = 0xFFB0B0B0.toInt()
         private const val ACCENT = 0xFFFDD663.toInt()
@@ -39,7 +39,7 @@ class WeatherTileService : TileService() {
 
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion(RESOURCES)
-            .setFreshnessIntervalMillis(30 * 60 * 1000L)
+            .setFreshnessIntervalMillis(60 * 60 * 1000L)
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(weather, state.problem, refreshing = tapped || state.refreshing)))
             .build()
         return Futures.immediateFuture(tile)

@@ -23,13 +23,13 @@ class WeatherWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        /** Every 30 minutes. Safe to call repeatedly. */
+        /** Every hour (each run takes a Wi-Fi location fix). Safe to call repeatedly. */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<WeatherWorker>(30, TimeUnit.MINUTES)
+            val request = PeriodicWorkRequestBuilder<WeatherWorker>(60, TimeUnit.MINUTES)
                 .setConstraints(network)
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork("weather", ExistingPeriodicWorkPolicy.KEEP, request)
+                .enqueueUniquePeriodicWork("weather", ExistingPeriodicWorkPolicy.UPDATE, request)
         }
 
         fun refreshNow(context: Context) {

@@ -16,12 +16,16 @@ class HealthSync(
     /** Queues a write to HealthUpload; false if the iPhone app's service isn't there. */
     private val send: (bytes: ByteArray, onFailed: (Int) -> Unit) -> Boolean,
     private val log: (String) -> Unit,
+    /** Speed the Bluetooth link up while batches are going out. */
+    private val setFastLink: (Boolean) -> Unit,
 ) {
     companion object {
         const val BATCH = 15
         const val RECORD_BYTES = 16
         private const val ACK_TIMEOUT_MS = 20_000L
-        private const val NEW_DATA_DELAY_MS = 30_000L
+        private const val RETRY_MS = 10_000L
+        /** Wait for more readings before waking the radio: one upload every few minutes, not every batch. */
+        private const val NEW_DATA_DELAY_MS = 5 * 60_000L
     }
 
     private var ready = false
@@ -31,6 +35,7 @@ class HealthSync(
     private val ackTimeout = Runnable {
         log("Health: no reply from iPhone, will retry")
         inFlightLastId = null
+        main.postDelayed(deferredSync, RETRY_MS)
     }
     private val deferredSync = Runnable { sync() }
 
@@ -38,12 +43,14 @@ class HealthSync(
     fun onReady() {
         ready = true
         inFlightLastId = null
+        sentThisRound = 0
         sync()
     }
 
     fun onLinkDown() {
         ready = false
         inFlightLastId = null
+        sentThisRound = 0
         main.removeCallbacks(ackTimeout)
         main.removeCallbacks(deferredSync)
     }
@@ -59,17 +66,23 @@ class HealthSync(
         if (!ready || inFlightLastId != null) return
         val batch = store.oldest(BATCH)
         if (batch.isEmpty()) {
-            if (sentThisRound > 0) log("Health: synced $sentThisRound readings")
+            if (sentThisRound > 0) {
+                log("Health: synced $sentThisRound readings")
+                setFastLink(false)
+            }
             sentThisRound = 0
             return
         }
+        if (sentThisRound == 0) setFastLink(true)
         val bytes = encode(batch)
         val lastId = batch.last().id
         val queued = send(bytes) { status ->
-            log("Health upload failed ($status)")
+            log("Health upload failed ($status), retrying")
             if (inFlightLastId == lastId) {
                 main.removeCallbacks(ackTimeout)
                 inFlightLastId = null
+                main.removeCallbacks(deferredSync)
+                main.postDelayed(deferredSync, RETRY_MS)
             }
         }
         if (!queued) {

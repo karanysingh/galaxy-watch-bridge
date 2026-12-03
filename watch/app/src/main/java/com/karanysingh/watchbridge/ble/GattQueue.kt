@@ -45,16 +45,24 @@ class GattQueue(
         busy = null
     }
 
+    /** True while [drive] is running an op; an op that enqueues more work must not start a second, nested drive. */
+    private var driving = false
+
     private fun drive() {
-        if (busy != null) return
-        while (ops.isNotEmpty()) {
-            val op = ops.removeFirst()
-            if (op.run()) {
-                busy = op
-                handler.postDelayed(timeout, TIMEOUT_MS)
-                return
+        if (busy != null || driving) return
+        driving = true
+        try {
+            while (busy == null && ops.isNotEmpty()) {
+                val op = ops.removeFirst()
+                if (op.run()) {
+                    busy = op
+                    handler.postDelayed(timeout, TIMEOUT_MS)
+                } else {
+                    op.onFailed?.invoke(-1)
+                }
             }
-            op.onFailed?.invoke(-1)
+        } finally {
+            driving = false
         }
     }
 

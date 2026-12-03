@@ -100,6 +100,8 @@ class BridgeService : Service() {
         private const val KEY_NAME = "iphone_name"
         private const val SCAN_TIMEOUT_MS = 60_000L
         private const val MTU = 247
+        /** Time to let a connection-parameter change settle before the next GATT operation. */
+        private const val LINK_CHANGE_MS = 400L
         private const val IOS_APP_ID = "com.karanysingh.watchbridge"
 
         fun start(context: Context, action: String = ACTION_START) {
@@ -128,6 +130,10 @@ class BridgeService : Service() {
     private var scanning = false
     private var reconnectAttempt = 0
     private var pingSentAt: Long? = null
+    /** Android starts every link at BALANCED; we drop to LOW_POWER once nothing needs a fast link. */
+    private var fastLink = true
+    /** Why the link must stay fast right now ("setup", "health"). */
+    private val fastReasons = mutableSetOf<String>()
     private var servicesRequested = false // iOS starts its own MTU exchange; discover only once per link
 
     // MARK: lifecycle
@@ -144,7 +150,7 @@ class BridgeService : Service() {
         )
         ancs = AncsClient(main, apps, ::writeControlPoint, ancsListener)
         media = MediaBridge(this) { command -> sendMediaCommand(command) }
-        health = HealthSync(main, healthStore, ::writeHealthUpload, BridgeState::log)
+        health = HealthSync(main, healthStore, ::writeHealthUpload, BridgeState::log) { fast -> needFastLink("health", fast) }
         healthStore.onNewData = { main.post { health.onNewData() } }
         registerHealth()
         val filter = IntentFilter().apply {
@@ -289,6 +295,9 @@ class BridgeService : Service() {
 
     private fun resetLinkState() {
         servicesRequested = false
+        fastLink = true
+        fastReasons.clear()
+        fastReasons += "setup"
         if (::health.isInitialized) health.onLinkDown()
         queue.clear()
         if (::ancs.isInitialized) ancs.reset()
@@ -325,6 +334,9 @@ class BridgeService : Service() {
     /** Runs after every (re)discovery: subscribe to ANCS and to the iOS app's service. */
     private fun setUpServices(g: BluetoothGatt) {
         queue.clear()
+        // The queue was just emptied, so a pending speed change may be lost: re-assert "fast" for setup.
+        fastLink = false
+        needFastLink("setup", true)
         ancs.reset()
 
         val ancsService = g.getService(BleSpec.Ancs.SERVICE)
@@ -378,6 +390,11 @@ class BridgeService : Service() {
                 AmsClient.onSubscribed()
                 false // nothing to wait for
             }
+        }
+        // Setup done: keep the idle link cheap. Health uploads speed it up again while they run.
+        queue.enqueue("setup done") {
+            needFastLink("setup", false)
+            false
         }
     }
 
@@ -520,6 +537,30 @@ class BridgeService : Service() {
             return
         }
         enqueueWrite(g, controlPoint, bytes, "ANCS control point", onFailed)
+    }
+
+    /**
+     * Bluetooth connection speed. BALANCED (≈30–50 ms between radio events) for bulk transfers;
+     * LOW_POWER (≈100–125 ms, the iPhone may skip 2) otherwise. Notifications and media still
+     * arrive in well under a second, and the radio wakes about a third as often.
+     */
+    private fun needFastLink(reason: String, needed: Boolean) {
+        if (needed) fastReasons += reason else fastReasons -= reason
+        val want = fastReasons.isNotEmpty()
+        if (want == fastLink) return
+        fastLink = want
+        val g = gatt ?: return
+        // Runs in the GATT queue: a read/write started during the parameter change can be refused.
+        queue.enqueue("link ${if (want) "balanced" else "low power"}") {
+            val started = g == gatt && g.requestConnectionPriority(
+                if (want) BluetoothGatt.CONNECTION_PRIORITY_BALANCED else BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER,
+            )
+            if (started) {
+                android.util.Log.d("WatchBridge", "Link: ${if (want) "balanced" else "low power"}")
+                main.postDelayed({ queue.done() }, LINK_CHANGE_MS)
+            }
+            started
+        }
     }
 
     private fun writeHealthUpload(bytes: ByteArray, onFailed: (Int) -> Unit): Boolean {

@@ -118,7 +118,19 @@ Notes:
 - [x] iOS: read the calendar and send the next 24 hours of events to the watch (`CalendarFeed`; sent on connect, on calendar changes, every 15 min, and on request)
 - [x] Watch: calendar tile and complication (`CalendarTileService`, `NextEventComplicationService`, plus an agenda screen in the app)
 - [x] Watch: weather tile (fetched over Wi-Fi from Open-Meteo; `WeatherRepository`, `WeatherWorker` every 30 min, `WeatherTileService`)
-- [ ] Battery tuning: measure daily drain, adjust scanning and connection settings
+- [ ] Battery tuning: measure daily drain, adjust scanning and connection settings (changes made; a full day's measurement is still to do)
+
+**Battery baseline (2026-12-04, 7.5 h off the charger, a heavy development day: 1 h 25 min of screen, many installs over Wi-Fi adb):** 315 of 398 mAh used, about 42 mAh/h (≈10%/h, ≈9.5 h to empty). By part: Bluetooth radio 10.6 mAh/h (the biggest; only 13 of its 80 mAh is charged to any app), idle 7.4, CPU 6.3, screen 3.4, wakelocks 2.6. Watch Bridge itself: 7 mAh, almost all screen time while testing.
+
+Changes:
+- The Bluetooth link to the iPhone now drops to Android's LOW_POWER connection setting (radio events every ≈100–125 ms instead of ≈30–50 ms) once setup is done. It goes back to BALANCED only while health batches are uploading.
+- Health readings upload at most every 5 minutes after new data (was 30 s), so the radio wakes once for a bigger batch.
+- Weather refreshes hourly (was every 30 minutes).
+- Fixed a GATT queue bug: a queued step that queued more work started two Bluetooth operations at once, and Android refused one (first seen as "Health upload failed (-1)").
+
+Other drains found, not changed:
+- The watch is still paired to the Android phone used for setup (`04:B1:A1:9E:A6:58`, its "companion"). Google Play services keeps trying to reach it (7.8 mAh in 7.5 h).
+- Wi-Fi adb (Wireless debugging) keeps Wi-Fi busier; turn it off when not developing.
 - [ ] Settings on both apps, plus a re-pair / reset option
 
 **Results (2026-12-04), calendar:** an event added on the iPhone reached the watch within seconds of saving ✅ · agenda screen shows it with time and calendar colour ✅ · the events are saved on the watch, so they show while the iPhone is away ✅ · the tile shows the next events (checked on the watch) ✅ · the complication still has to be added to a watch face by hand.
