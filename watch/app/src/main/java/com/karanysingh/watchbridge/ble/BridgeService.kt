@@ -370,7 +370,8 @@ class BridgeService : Service() {
 
         bridge?.getCharacteristic(BleSpec.Bridge.VERSION)?.let { enqueueRead(g, it) }
         bridge?.getCharacteristic(BleSpec.Bridge.COMMAND)?.let { command ->
-            enqueueSubscribe(g, command)
+            // Without this subscription the iPhone app never sees the watch, so start over.
+            enqueueSubscribe(g, command) { status -> setupFailed(g, "subscribe Command ($status)") }
             queue.enqueue("ping") { sendPing(g) }
         }
         bridge?.getCharacteristic(BleSpec.Bridge.PHONE_BATTERY)?.let { battery ->
@@ -401,10 +402,13 @@ class BridgeService : Service() {
         val remoteCommand = amsService?.getCharacteristic(BleSpec.Ams.REMOTE_COMMAND)
         val entityUpdate = amsService?.getCharacteristic(BleSpec.Ams.ENTITY_UPDATE)
         if (remoteCommand != null && entityUpdate != null) {
-            AmsClient.reset()
+            // Keep what we know: on the same link iOS treats us as already registered and only
+            // sends changes, so clearing here would leave the song blank. Link down clears it.
             enqueueSubscribe(g, remoteCommand)
             enqueueSubscribe(g, entityUpdate)
-            AmsClient.registrations.forEach { enqueueWrite(g, entityUpdate, it, "AMS register") }
+            AmsClient.registrations.forEach { reg ->
+                enqueueWrite(g, entityUpdate, reg, "AMS register") { status -> BridgeState.log("Now playing setup failed ($status)") }
+            }
             queue.enqueue("AMS ready") {
                 AmsClient.onSubscribed()
                 false // nothing to wait for
@@ -452,6 +456,14 @@ class BridgeService : Service() {
             main.post {
                 if (g != gatt) return@post
                 BridgeState.log("iPhone services changed; rediscovering")
+                // Don't let the MTU callback start a second discovery on top of this one: refreshing
+                // the cache while a read is in flight loses its answer, and Android then refuses
+                // every later read/write on this link.
+                servicesRequested = true
+                queue.clear()
+                // Discovery on the power-saving link takes ~30 s; speed it up (setup slows it down again).
+                fastReasons += "setup"
+                fastLink = g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
                 refreshCache(g)
                 g.discoverServices()
             }
@@ -527,11 +539,34 @@ class BridgeService : Service() {
 
     // MARK: GATT operations (all through the queue)
 
+    /**
+     * Setup couldn't reach the iOS app's service (for example Android refuses every request after a
+     * lost reply). Drop the link; the normal reconnect sets everything up from scratch.
+     */
+    private var lastSetupRetry = -60_000L
+
+    private fun setupFailed(g: BluetoothGatt, what: String) {
+        if (g != gatt) return
+        // At most once a minute, so a lasting problem (like a broken pairing) can't loop.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSetupRetry < 60_000L) {
+            BridgeState.log("Setup failed again: $what")
+            return
+        }
+        lastSetupRetry = now
+        BridgeState.log("Setup failed: $what; reconnecting")
+        queue.clear()
+        g.disconnect()
+    }
+
     private fun enqueueRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) =
         queue.enqueue("read ${nameOf(characteristic.uuid)}") { g == gatt && g.readCharacteristic(characteristic) }
 
-    private fun enqueueSubscribe(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) =
-        queue.enqueue("subscribe ${nameOf(characteristic.uuid)}") {
+    private fun enqueueSubscribe(
+        g: BluetoothGatt,
+        characteristic: BluetoothGattCharacteristic,
+        onFailed: ((Int) -> Unit)? = null,
+    ) = queue.enqueue("subscribe ${nameOf(characteristic.uuid)}", onFailed) {
             val cccd = characteristic.getDescriptor(BleSpec.CCCD)
             g == gatt && cccd != null &&
                 g.setCharacteristicNotification(characteristic, true) &&

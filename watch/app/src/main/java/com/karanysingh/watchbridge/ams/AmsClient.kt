@@ -92,6 +92,7 @@ object AmsClient {
         val attribute = value[1].toInt() and 0xFF
         // value[2] bit 0 = truncated; with MTU 247 titles fit, so the short value is used as-is.
         val text = String(value, 3, value.size - 3, Charsets.UTF_8)
+        android.util.Log.d("WatchBridge", "AMS update: entity $entity attribute $attribute, ${text.length} chars")
 
         _state.update { s ->
             when (entity) {
