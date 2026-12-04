@@ -1,5 +1,8 @@
 package com.karanysingh.watchbridge.ui
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +26,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateOf
+import kotlin.math.abs
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
@@ -41,7 +55,7 @@ import com.karanysingh.watchbridge.ams.AmsClient.Command
 import kotlinx.coroutines.delay
 
 @Composable
-fun MediaScreen(np: AmsClient.NowPlaying, onCommand: (Command) -> Unit) {
+fun MediaScreen(np: AmsClient.NowPlaying, cover: Bitmap?, onCommand: (Command) -> Unit) {
     // Tick once a second so the progress ring moves between AMS updates.
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(np.isPlaying) {
@@ -58,6 +72,12 @@ fun MediaScreen(np: AmsClient.NowPlaying, onCommand: (Command) -> Unit) {
 
     val progress = if (np.durationSec > 0) (np.positionSec(now) / np.durationSec).toFloat() else 0f
 
+    // Swipe up or down switches between the controls and the plain cover.
+    val hasCover = cover != null && np.hasTrack
+    var showCover by remember { mutableStateOf(false) }
+    if (!hasCover) showCover = false
+    val coverOnly by animateFloatAsState(if (showCover) 1f else 0f, tween(300), label = "cover")
+
     MaterialTheme {
         Box(
             modifier = Modifier
@@ -68,10 +88,37 @@ fun MediaScreen(np: AmsClient.NowPlaying, onCommand: (Command) -> Unit) {
                     while (rotary <= -ROTARY_STEP) { onCommand(Command.VOLUME_DOWN); rotary += ROTARY_STEP }
                     true
                 }
+                .pointerInput(hasCover) {
+                    if (!hasCover) return@pointerInput
+                    var dragged = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = { if (abs(dragged) > SWIPE_DP.dp.toPx()) showCover = !showCover },
+                    ) { _, dy -> dragged += dy }
+                }
                 .focusRequester(focus)
                 .focusable(),
             contentAlignment = Alignment.Center,
         ) {
+            if (hasCover) {
+                Image(
+                    bitmap = cover!!.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    // Blur softens the cover's outlines so it reads as a backdrop, not a picture.
+                    modifier = Modifier.fillMaxSize().blur((14 * (1 - coverOnly)).dp),
+                )
+                // Dim it so the text stays readable, darker toward the round edge.
+                Box(
+                    Modifier.fillMaxSize().alpha(1 - coverOnly).background(
+                        Brush.radialGradient(
+                            0.0f to Color.Black.copy(alpha = 0.45f),
+                            0.7f to Color.Black.copy(alpha = 0.6f),
+                            1.0f to Color.Black.copy(alpha = 0.9f),
+                        ),
+                    ),
+                )
+            }
             CircularProgressIndicator(
                 progress = progress,
                 modifier = Modifier.fillMaxSize().padding(4.dp),
@@ -82,8 +129,9 @@ fun MediaScreen(np: AmsClient.NowPlaying, onCommand: (Command) -> Unit) {
             )
 
             // Buttons need ~160 dp across; text keeps a wider inset (TEXT_INSET) for the round edge.
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            // Hidden (and not tappable) while the plain cover shows.
+            if (coverOnly < 1f) Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).alpha(1 - coverOnly),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -159,6 +207,7 @@ private fun SmallButton(icon: ImageVector, description: String, onClick: () -> U
 }
 
 private const val ROTARY_STEP = 45f
+private const val SWIPE_DP = 40
 private val TEXT_INSET = 18.dp
 
 /** Material icon paths, so we don't pull in the whole icons library. */

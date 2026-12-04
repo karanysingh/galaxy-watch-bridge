@@ -92,6 +92,13 @@ fun SettingsScreen(
                     }
                 }
 
+                section("Media")
+                item {
+                    Toggle("Album art", "Looked up online by song", settings.albumArt) {
+                        onChange { s -> s.copy(albumArt = it) }
+                    }
+                }
+
                 section("Weather")
                 item {
                     Toggle("Weather", "Tile, from the watch's Wi-Fi", settings.weather) {

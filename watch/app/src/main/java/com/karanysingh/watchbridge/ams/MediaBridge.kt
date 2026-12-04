@@ -121,6 +121,7 @@ class MediaBridge(
             .setContentText(np.artist)
             .setSubText(np.playerName.ifBlank { "iPhone" })
             .setOngoing(np.isPlaying)
+            .setGroup("media") // keep it out of the iPhone notifications' bundle (see BridgeService)
             .setOnlyAlertOnce(true)
             .setContentIntent(session.controller.sessionActivity)
             .addAction(action(android.R.drawable.ic_media_previous, "Previous", AmsClient.Command.PREVIOUS_TRACK))

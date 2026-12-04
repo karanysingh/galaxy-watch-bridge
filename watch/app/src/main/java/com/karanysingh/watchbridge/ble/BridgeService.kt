@@ -655,6 +655,7 @@ class BridgeService : Service() {
             }
         }
         if (old.lowPowerLink != new.lowPowerLink) needFastLink("user", !new.lowPowerLink)
+        if (old.albumArt && !new.albumArt) com.karanysingh.watchbridge.ams.CoverArt.clear(this)
     }
 
     private fun registerHealth() {
@@ -947,6 +948,9 @@ class BridgeService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
+            // Its own group: otherwise Android bundles it with the mirrored iPhone notifications,
+            // the bundle becomes "ongoing", and Clear all skips all of them.
+            .setGroup("bridge_status")
             .build()
     }
 }

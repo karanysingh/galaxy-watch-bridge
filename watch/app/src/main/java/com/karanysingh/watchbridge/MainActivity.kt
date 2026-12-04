@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import com.karanysingh.watchbridge.ui.SettingsScreen
 import com.karanysingh.watchbridge.weather.WeatherStore
 import com.karanysingh.watchbridge.weather.WeatherWorker
 import com.karanysingh.watchbridge.ui.HomeScreen
+import com.karanysingh.watchbridge.ams.CoverArt
 import com.karanysingh.watchbridge.ui.MediaScreen
 
 class MainActivity : ComponentActivity() {
@@ -74,9 +76,13 @@ class MainActivity : ComponentActivity() {
             val weather by WeatherStore.get(this).state.collectAsState()
             var screen by rememberSaveable { mutableStateOf(intent.getStringExtra(EXTRA_SCREEN) ?: "home") }
 
+            val settings by AppSettings.get(this).values.collectAsState()
             if (screen == "media") {
                 BackHandler { screen = "home" }
-                MediaScreen(np = nowPlaying, onCommand = { BridgeService.media(this, it) })
+                val cover by produceState<android.graphics.Bitmap?>(null, settings.albumArt, nowPlaying.artist, nowPlaying.title) {
+                    value = if (settings.albumArt) CoverArt.load(this@MainActivity, nowPlaying.artist, nowPlaying.title) else null
+                }
+                MediaScreen(np = nowPlaying, cover = cover, onCommand = { BridgeService.media(this, it) })
                 return@setContent
             }
             if (screen == "agenda") {
@@ -84,7 +90,6 @@ class MainActivity : ComponentActivity() {
                 AgendaScreen(feed = calendarFeed, onRefresh = { BridgeService.start(this, BridgeService.ACTION_CALENDAR_REFRESH) })
                 return@setContent
             }
-            val settings by AppSettings.get(this).values.collectAsState()
             when (screen) {
                 "settings" -> {
                     BackHandler { screen = "home" }

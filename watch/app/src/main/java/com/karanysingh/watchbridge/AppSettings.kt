@@ -20,6 +20,8 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
         val unit: TempUnit = TempUnit.AUTO,
         /** Use the low-power Bluetooth link when idle (see BridgeService.needFastLink). */
         val lowPowerLink: Boolean = true,
+        /** Look up album covers online for the media screen. */
+        val albumArt: Boolean = true,
     )
 
     private val _values = MutableStateFlow(load())
@@ -35,6 +37,7 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
             .putBoolean("weather", next.weather)
             .putString("unit", next.unit.name)
             .putBoolean("lowPowerLink", next.lowPowerLink)
+            .putBoolean("albumArt", next.albumArt)
             .apply()
         _values.value = next
     }
@@ -47,6 +50,7 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
             weather = prefs.getBoolean("weather", d.weather),
             unit = runCatching { TempUnit.valueOf(prefs.getString("unit", d.unit.name)!!) }.getOrDefault(d.unit),
             lowPowerLink = prefs.getBoolean("lowPowerLink", d.lowPowerLink),
+            albumArt = prefs.getBoolean("albumArt", d.albumArt),
         )
     }
 
