@@ -38,7 +38,7 @@ targets:
         NSBluetoothAlwaysUsageDescription: Watch Bridge uses Bluetooth to connect your Galaxy Watch to this iPhone.
         NSCalendarsFullAccessUsageDescription: Watch Bridge shows your next 24 hours of events on your Galaxy Watch.
         NSHealthUpdateUsageDescription: Watch Bridge saves heart rate, steps, calories, distance and floors from your Galaxy Watch to Apple Health.
-        NSHealthShareUsageDescription: Watch Bridge only writes your Galaxy Watch's readings to Apple Health.
+        NSHealthShareUsageDescription: Watch Bridge reads your medications and today's doses to show them on your Galaxy Watch.
         UIBackgroundModes:
           - bluetooth-peripheral
           - bluetooth-central

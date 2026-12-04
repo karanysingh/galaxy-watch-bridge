@@ -14,6 +14,7 @@ object BleSpec {
         val HEALTH_ACK: UUID = UUID.fromString("D06682AA-7CE9-4C14-B5A2-0151E5669DE8")
         val PHONE_BATTERY: UUID = UUID.fromString("B706A6AD-C24E-4EB5-8B24-24995FE86836")
         val CALENDAR: UUID = UUID.fromString("3967B8B8-999B-433D-A9E0-1F898302592E")
+        val MEDICATIONS: UUID = UUID.fromString("B671DEA3-C75A-49C7-99E7-14535654AA81")
     }
 
     object Opcode {
@@ -25,6 +26,7 @@ object BleSpec {
         const val FIND_WATCH_STOP: Byte = 0x21
         const val TEST_NOTIFICATION: Byte = 0x30
         const val CALENDAR_REQUEST: Byte = 0x40
+        const val MEDS_REQUEST: Byte = 0x41
     }
 
     object Ancs {

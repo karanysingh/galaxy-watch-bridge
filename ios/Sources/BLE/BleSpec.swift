@@ -12,6 +12,7 @@ enum BleSpec {
         static let healthAck = CBUUID(string: "D06682AA-7CE9-4C14-B5A2-0151E5669DE8")
         static let phoneBattery = CBUUID(string: "B706A6AD-C24E-4EB5-8B24-24995FE86836")
         static let calendar = CBUUID(string: "3967B8B8-999B-433D-A9E0-1F898302592E")
+        static let medications = CBUUID(string: "B671DEA3-C75A-49C7-99E7-14535654AA81")
     }
 
     enum Opcode: UInt8 {
@@ -23,5 +24,6 @@ enum BleSpec {
         case findWatchStop = 0x21
         case testNotification = 0x30
         case calendarRequest = 0x40
+        case medsRequest = 0x41
     }
 }

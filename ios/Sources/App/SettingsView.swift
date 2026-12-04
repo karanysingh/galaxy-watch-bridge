@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject private var bridge: BridgePeripheral
     @EnvironmentObject private var health: HealthWriter
     @EnvironmentObject private var calendar: CalendarFeed
+    @EnvironmentObject private var medications: MedicationFeed
     @ObservedObject private var settings = AppSettings.shared
     @Environment(\.openURL) private var openURL
 
@@ -31,6 +32,27 @@ struct SettingsView: View {
             } footer: {
                 Text("The watch shows the next 24 hours of events, also when the iPhone is away.")
             }
+
+            Section {
+                if !MedicationFeed.isSupported {
+                    Text("Needs iOS 26 or later").foregroundStyle(.secondary)
+                } else {
+                    if medications.hasAsked {
+                        LabeledContent("Shared", value: "\(medications.medications.count)")
+                    }
+                    Button(medications.hasAsked ? "Choose medications" : "Allow Medications access") {
+                        Task { await medications.requestAccess() }
+                    }
+                    if let error = medications.lastError {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
+                }
+            } header: {
+                Text("Medications")
+            } footer: {
+                Text("The watch shows today's doses from the Health app. Reminders come from the Health app's own notifications; mark doses taken there.")
+            }
+            .task { await medications.refresh() }
 
             Section("Find my iPhone") {
                 Picker("Ring for", selection: $settings.ringSeconds) {

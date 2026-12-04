@@ -86,6 +86,7 @@ class BridgeService : Service() {
         /** Forget the iPhone on the watch, then scan and pair again. */
         const val ACTION_REPAIR = "com.karanysingh.watchbridge.REPAIR"
         const val ACTION_CALENDAR_REFRESH = "com.karanysingh.watchbridge.CALENDAR_REFRESH"
+        const val ACTION_MEDS_REFRESH = "com.karanysingh.watchbridge.MEDS_REFRESH"
         const val ACTION_HEALTH_SYNC = "com.karanysingh.watchbridge.HEALTH_SYNC"
         /** Re-register passive health monitoring (after the health permissions are granted). */
         const val ACTION_HEALTH_REGISTER = "com.karanysingh.watchbridge.HEALTH_REGISTER"
@@ -129,6 +130,7 @@ class BridgeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val healthStore by lazy { HealthStore.get(this) }
     private val calendar by lazy { CalendarStore.get(this) }
+    private val meds by lazy { com.karanysingh.watchbridge.meds.MedsStore.get(this) }
     private val settings by lazy { AppSettings.get(this) }
     /** The settings last applied, to see what changed. */
     private lateinit var applied: AppSettings.Values
@@ -189,6 +191,7 @@ class BridgeService : Service() {
                 begin()
             }
             ACTION_CALENDAR_REFRESH -> if (sendCommand(BleSpec.Opcode.CALENDAR_REQUEST, "calendar request")) BridgeState.log("→ asked iPhone for the calendar")
+            ACTION_MEDS_REFRESH -> if (sendCommand(BleSpec.Opcode.MEDS_REQUEST, "medications request")) BridgeState.log("→ asked iPhone for medications")
             ACTION_HEALTH_REGISTER -> if (settings.current.health) registerHealth()
             ACTION_FOUND_WATCH -> {
                 stopRinging()
@@ -380,6 +383,8 @@ class BridgeService : Service() {
         }
         // Subscribing makes the iPhone send the calendar feed.
         bridge?.getCharacteristic(BleSpec.Bridge.CALENDAR)?.let { enqueueSubscribe(g, it) }
+        // Likewise for today's medications (older iPhone apps don't have it).
+        bridge?.getCharacteristic(BleSpec.Bridge.MEDICATIONS)?.let { enqueueSubscribe(g, it) }
         bridge?.getCharacteristic(BleSpec.Bridge.HEALTH_ACK)?.let { ack ->
             health.onLinkDown() // new link: forget any batch that was in flight
             enqueueSubscribe(g, ack)
@@ -532,6 +537,7 @@ class BridgeService : Service() {
                     BleSpec.Bridge.PHONE_BATTERY -> onPhoneBattery(value)
                     BleSpec.Bridge.HEALTH_ACK -> health.onAck(value)
                     BleSpec.Bridge.CALENDAR -> calendar.onPiece(value)?.let { BridgeState.log("← calendar: $it events") }
+                    BleSpec.Bridge.MEDICATIONS -> meds.onPiece(value)?.let { BridgeState.log("← medications: $it") }
                 }
             }
         }
@@ -919,6 +925,7 @@ class BridgeService : Service() {
         BleSpec.Bridge.HEALTH_UPLOAD -> "Health upload"
         BleSpec.Bridge.HEALTH_ACK -> "Health ack"
         BleSpec.Bridge.CALENDAR -> "Calendar"
+        BleSpec.Bridge.MEDICATIONS -> "Medications"
         BleSpec.Cts.CURRENT_TIME -> "iPhone time"
         else -> uuid.toString().take(8)
     }

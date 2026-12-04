@@ -25,7 +25,7 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Watch Bridge shows your next 24 hours of events on your Galaxy Watch.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Watch Bridge only writes your Galaxy Watch's readings to Apple Health.</string>
+	<string>Watch Bridge reads your medications and today's doses to show them on your Galaxy Watch.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Watch Bridge saves heart rate, steps, calories, distance and floors from your Galaxy Watch to Apple Health.</string>
 	<key>UIBackgroundModes</key>

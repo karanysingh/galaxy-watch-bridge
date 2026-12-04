@@ -15,6 +15,7 @@ This is the single source of truth for every Bluetooth ID the two apps use. Chan
 | `HealthAck` | `D06682AA-7CE9-4C14-B5A2-0151E5669DE8` | notify | phone → watch | `u32 lastSavedId` (LE), sent after Apple Health saved the batch |
 | `PhoneBattery` | `B706A6AD-C24E-4EB5-8B24-24995FE86836` | read, notify | phone → watch | `u8 percent` (255 = unknown), `u8 flags` (bit 0 = charging) |
 | `Calendar` | `3967B8B8-999B-433D-A9E0-1F898302592E` | notify | phone → watch | upcoming events, split into numbered pieces, see below |
+| `Medications` | `B671DEA3-C75A-49C7-99E7-14535654AA81` | notify | phone → watch | today's medications from Apple Health, same pieces as Calendar, see below |
 
 All values that need security require an encrypted (paired) connection. Reading `Version` from the watch is enough to trigger the iOS Pair popup.
 
@@ -58,6 +59,34 @@ Event:
 | `u8 titleLength` + UTF-8 title | at most 64 bytes, cut on a character boundary |
 | `u8 locationLength` + UTF-8 location | at most 48 bytes; 0 if none |
 
+### Medications (v1)
+
+The iPhone reads the person's medications and today's logged doses from Apple Health (HealthKit Medications, iOS 26+; read-only, there is no API to log a dose). It sends one **feed** when the watch subscribes, when Apple Health's dose log changes, every 15 minutes while connected, and on `MEDS_REQUEST`. Framing is the same as Calendar: `u8 feedId`, `u8 index`, `u8 count`, then part of the feed.
+
+HealthKit doesn't expose reminder times. For scheduled medications the iPhone infers them: every time of day that appears as a dose event's `scheduledDate` on at least 2 of the last 14 days. A time today with no dose logged yet is sent as status 0 (due).
+
+Feed (little-endian):
+
+| Field | Notes |
+|---|---|
+| `u8 version` | 1 |
+| `u32 generatedAt` | Unix seconds |
+| `u8 flags` | bit 0 = the iOS app has no Medications access (the list is empty) |
+| `u8 count` | at most 20 medications |
+| medications × count | below |
+
+Medication:
+
+| Field | Notes |
+|---|---|
+| `u8 flags` | bit 0 = has a schedule |
+| `u8 nameLength` + UTF-8 name | nickname if set, else the Health app's name; at most 48 bytes |
+| `u8 formLength` + UTF-8 form | e.g. "tablet"; at most 16 bytes; 0 if unknown |
+| `u8 doseCount` | today's doses, oldest first, at most 12 |
+| doses × doseCount | `u32 time` (scheduled time, or log time for as-needed doses), `u8 status`, `u8 flags` (bit 0 = as needed) |
+
+Dose status: `0` due (inferred, not logged yet) · `1` not logged (reminder ignored) · `2` reminder not delivered · `3` snoozed · `4` taken · `5` skipped · `6` log undone. Values 1–6 are HealthKit's `HKMedicationDoseEvent.LogStatus`.
+
 ### Command opcodes
 
 | Opcode | Name | Sender | Payload |
@@ -70,6 +99,7 @@ Event:
 | `0x21` | `FIND_WATCH_STOP` | either | none. The watch sends it when "Found it" is tapped |
 | `0x30` | `TEST_NOTIFICATION` | watch | none. Debug: the iOS app posts a local notification, which comes back to the watch over ANCS |
 | `0x40` | `CALENDAR_REQUEST` | watch | none. Asks the iPhone to send the calendar feed now |
+| `0x41` | `MEDS_REQUEST` | watch | none. Asks the iPhone to send the medications feed now |
 
 ## Apple services (built into iOS, used by the watch)
 

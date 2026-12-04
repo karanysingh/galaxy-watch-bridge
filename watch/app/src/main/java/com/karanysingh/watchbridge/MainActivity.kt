@@ -36,6 +36,15 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SCREEN = "screen"
     }
 
+    /** A screen asked for by an intent while the app is already open (e.g. the watch face's music icon). */
+    private val requestedScreen = mutableStateOf<Pair<String, Long>?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_SCREEN)?.let { requestedScreen.value = it to System.nanoTime() }
+    }
+
     private val permissions = arrayOf(
         Manifest.permission.BLUETOOTH_SCAN,
         Manifest.permission.BLUETOOTH_CONNECT,
@@ -75,6 +84,8 @@ class MainActivity : ComponentActivity() {
             val calendarFeed by CalendarStore.get(this).feed.collectAsState()
             val weather by WeatherStore.get(this).state.collectAsState()
             var screen by rememberSaveable { mutableStateOf(intent.getStringExtra(EXTRA_SCREEN) ?: "home") }
+            val requested by requestedScreen
+            androidx.compose.runtime.LaunchedEffect(requested) { requested?.let { screen = it.first } }
 
             val settings by AppSettings.get(this).values.collectAsState()
             if (screen == "media") {
@@ -83,6 +94,12 @@ class MainActivity : ComponentActivity() {
                     value = if (settings.albumArt) CoverArt.load(this@MainActivity, nowPlaying.artist, nowPlaying.title) else null
                 }
                 MediaScreen(np = nowPlaying, cover = cover, onCommand = { BridgeService.media(this, it) })
+                return@setContent
+            }
+            val medsFeed by com.karanysingh.watchbridge.meds.MedsStore.get(this).feed.collectAsState()
+            if (screen == "meds") {
+                BackHandler { screen = "home" }
+                com.karanysingh.watchbridge.ui.MedsScreen(feed = medsFeed, onRefresh = { BridgeService.start(this, BridgeService.ACTION_MEDS_REFRESH) })
                 return@setContent
             }
             if (screen == "agenda") {
@@ -139,6 +156,8 @@ class MainActivity : ComponentActivity() {
                     onFoundWatch = { BridgeService.start(this, BridgeService.ACTION_FOUND_WATCH) },
                     onOpenMedia = { screen = "media" },
                     onOpenAgenda = { screen = "agenda" },
+                    meds = medsFeed,
+                    onOpenMeds = { screen = "meds" },
                     onRefreshWeather = { WeatherWorker.refreshNow(this) },
                     onOpenSettings = { screen = "settings" },
                 )

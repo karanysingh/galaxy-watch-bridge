@@ -127,7 +127,8 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .environmentObject(BridgePeripheral(health: HealthWriter(), calendar: CalendarFeed()))
+        .environmentObject(BridgePeripheral(health: HealthWriter(), calendar: CalendarFeed(), medications: MedicationFeed()))
         .environmentObject(CalendarFeed())
+        .environmentObject(MedicationFeed())
         .environmentObject(HealthWriter())
 }

@@ -53,8 +53,13 @@ class MediaBridge(
         setPlaybackToRemote(volume)
         setSessionActivity(
             PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_SCREEN, "media"),
-                PendingIntent.FLAG_IMMUTABLE,
+                context, 0,
+                // SINGLE_TOP + CLEAR_TOP: if the app is already open, it gets onNewIntent and switches
+                // to Now Playing instead of just coming to the front on whatever screen it was on.
+                Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_SCREEN, "media")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         )
     }

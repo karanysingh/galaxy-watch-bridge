@@ -22,6 +22,7 @@ import com.karanysingh.watchbridge.ams.AmsClient
 import com.karanysingh.watchbridge.ble.BridgeState
 import com.karanysingh.watchbridge.ble.BridgeState.Phase
 import com.karanysingh.watchbridge.calendar.CalendarStore
+import com.karanysingh.watchbridge.meds.MedsStore
 import com.karanysingh.watchbridge.weather.WeatherStore
 import com.karanysingh.watchbridge.weather.deg
 
@@ -38,6 +39,8 @@ fun HomeScreen(
     onFoundWatch: () -> Unit,
     onOpenMedia: () -> Unit,
     onOpenAgenda: () -> Unit,
+    meds: MedsStore.Feed,
+    onOpenMeds: () -> Unit,
     onRefreshWeather: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -144,6 +147,32 @@ fun HomeScreen(
                             secondaryLabel = {
                                 Text(
                                     next?.let { "${it.timeLabel(context, nowSec)} ${it.title}" } ?: "Nothing coming up",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            colors = ChipDefaults.secondaryChipColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                if (meds.meds.isNotEmpty() && !meds.noAccess) {
+                    item {
+                        val context = LocalContext.current
+                        val next = meds.meds
+                            .mapNotNull { med -> med.nextDue()?.let { med to it } }
+                            .minByOrNull { it.second.timeSec }
+                        Chip(
+                            onClick = onOpenMeds,
+                            label = { Text("Medications") },
+                            secondaryLabel = {
+                                Text(
+                                    when {
+                                        !meds.isToday -> "Tap to see"
+                                        next != null -> "${android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(next.second.timeSec * 1000))} ${next.first.name}"
+                                        else -> "Nothing due today"
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

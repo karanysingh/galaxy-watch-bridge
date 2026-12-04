@@ -37,6 +37,10 @@ final class BridgePeripheral: NSObject, ObservableObject {
     private var calendarSubscribers: [CBCentral] = []
     private var calendarFeedId: UInt8 = 0
     private var calendarTimer: Timer?
+    let medications: MedicationFeed
+    private var medicationsCharacteristic: CBMutableCharacteristic?
+    private var medicationsSubscribers: [CBCentral] = []
+    private var medicationsFeedId: UInt8 = 0
     /// Uploads are saved one at a time, in the order they arrive.
     private var healthTask: Task<Void, Never>?
     private let alarm = FindPhoneAlarm()
@@ -47,11 +51,13 @@ final class BridgePeripheral: NSObject, ObservableObject {
 
     private static let restoreIdentifier = "com.karanysingh.watchbridge.peripheral"
 
-    init(health: HealthWriter, calendar: CalendarFeed) {
+    init(health: HealthWriter, calendar: CalendarFeed, medications: MedicationFeed) {
         self.health = health
         self.calendar = calendar
+        self.medications = medications
         super.init()
         calendar.onChange = { [weak self] in self?.sendCalendar(reason: "calendar changed") }
+        medications.onChange = { [weak self] in self?.sendMedications(reason: "Apple Health changed") }
         manager = CBPeripheralManager(
             delegate: self,
             queue: nil, // main queue, matching @MainActor
@@ -129,6 +135,8 @@ final class BridgePeripheral: NSObject, ObservableObject {
         // Drop anything left over from an earlier launch, or the watch may see duplicate services.
         manager.removeAllServices()
         subscribers.removeAll()
+        calendarSubscribers.removeAll()
+        medicationsSubscribers.removeAll()
         updateConnection()
 
         let version = CBMutableCharacteristic(
@@ -168,8 +176,15 @@ final class BridgePeripheral: NSObject, ObservableObject {
             value: nil,
             permissions: [.readEncryptionRequired]
         )
-        service.characteristics = [version, command, battery, healthUpload, healthAck, calendarFeed]
+        let medicationsFeed = CBMutableCharacteristic(
+            type: BleSpec.Bridge.medications,
+            properties: [.notify],
+            value: nil,
+            permissions: [.readEncryptionRequired]
+        )
+        service.characteristics = [version, command, battery, healthUpload, healthAck, calendarFeed, medicationsFeed]
         calendarCharacteristic = calendarFeed
+        medicationsCharacteristic = medicationsFeed
         commandCharacteristic = command
         batteryCharacteristic = battery
         healthAckCharacteristic = healthAck
@@ -194,23 +209,46 @@ final class BridgePeripheral: NSObject, ObservableObject {
             append("Calendar not shared (allow access below)")
             return
         }
-        let pieceSize = max(20, (calendarSubscribers.map(\.maximumUpdateValueLength).min() ?? 20) - 3)
+        calendarFeedId &+= 1
+        sendPieces(feed, feedId: calendarFeedId, on: characteristic, to: calendarSubscribers)
+        append("→ calendar: \(calendar.lastEventCount) events (\(reason))")
+    }
+
+    /// Splits a feed into numbered notifications: u8 feedId, u8 index, u8 count, then data.
+    private func sendPieces(_ feed: Data, feedId: UInt8, on characteristic: CBMutableCharacteristic, to centrals: [CBCentral]) {
+        let pieceSize = max(20, (centrals.map(\.maximumUpdateValueLength).min() ?? 20) - 3)
         let pieces = stride(from: 0, to: feed.count, by: pieceSize).map { feed.subdata(in: $0..<Swift.min($0 + pieceSize, feed.count)) }
         guard pieces.count <= 255 else { return }
-        calendarFeedId &+= 1
         for (index, piece) in pieces.enumerated() {
-            var data = Data([calendarFeedId, UInt8(index), UInt8(pieces.count)])
+            var data = Data([feedId, UInt8(index), UInt8(pieces.count)])
             data.append(piece)
             pendingNotifications.append((data, characteristic))
         }
         flushNotifications()
-        append("→ calendar: \(calendar.lastEventCount) events (\(reason))")
+    }
+
+    // MARK: - Medications
+
+    /// Re-reads Apple Health, then sends the medications feed (spec/BLE_SPEC.md "Medications").
+    func sendMedications(reason: String) {
+        guard medicationsCharacteristic != nil, !medicationsSubscribers.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            await medications.refresh()
+            guard let characteristic = medicationsCharacteristic, !medicationsSubscribers.isEmpty else { return }
+            medicationsFeedId &+= 1
+            sendPieces(medications.buildFeed(), feedId: medicationsFeedId, on: characteristic, to: medicationsSubscribers)
+            append("→ medications: \(medications.medications.count) (\(reason))")
+        }
     }
 
     private func startCalendarTimer() {
         calendarTimer?.invalidate()
         calendarTimer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sendCalendar(reason: "every 15 min") }
+            MainActor.assumeIsolated {
+                self?.sendCalendar(reason: "every 15 min")
+                self?.sendMedications(reason: "every 15 min")
+            }
         }
     }
 
@@ -295,6 +333,8 @@ final class BridgePeripheral: NSObject, ObservableObject {
             LocalNotifications.shared.postTest()
         case .calendarRequest:
             sendCalendar(reason: "watch asked")
+        case .medsRequest:
+            sendMedications(reason: "watch asked")
         default:
             append("← \(opcode) (not handled until later phases)")
         }
@@ -423,6 +463,12 @@ extension BridgePeripheral: CBPeripheralManagerDelegate {
                 startCalendarTimer()
                 sendCalendar(reason: "watch connected")
             }
+            if characteristic.uuid == BleSpec.Bridge.medications {
+                medicationsSubscribers.removeAll { $0.identifier == central.identifier }
+                medicationsSubscribers.append(central)
+                startCalendarTimer()
+                sendMedications(reason: "watch connected")
+            }
             if characteristic.uuid == BleSpec.Bridge.command {
                 append("Watch subscribed (max write \(central.maximumUpdateValueLength) bytes)")
             }
@@ -435,6 +481,9 @@ extension BridgePeripheral: CBPeripheralManagerDelegate {
             if characteristic.uuid == BleSpec.Bridge.calendar {
                 calendarSubscribers.removeAll { $0.identifier == central.identifier }
                 if calendarSubscribers.isEmpty { calendarTimer?.invalidate() }
+            }
+            if characteristic.uuid == BleSpec.Bridge.medications {
+                medicationsSubscribers.removeAll { $0.identifier == central.identifier }
             }
             if characteristic.uuid == BleSpec.Bridge.command {
                 subscribers.removeAll { $0.identifier == central.identifier }
