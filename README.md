@@ -1,5 +1,7 @@
 # Galaxy Watch Bridge
 
+![Galaxy Watch, meet iPhone.](docs/banner.png)
+
 Use a **Samsung Galaxy Watch 5** (Wear OS 4 or 5, depending on updates) with an **iPhone**, which Samsung does not officially support.
 
 The bridge is two small apps that talk directly over Bluetooth Low Energy (BLE). There's no cloud and no Samsung phone software:
