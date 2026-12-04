@@ -81,27 +81,30 @@ fun MediaScreen(np: AmsClient.NowPlaying, onCommand: (Command) -> Unit) {
                 indicatorColor = Color(0xFF7CE0A3),
             )
 
+            // Buttons need ~160 dp across; text keeps a wider inset (TEXT_INSET) for the round edge.
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 if (!np.available) {
-                    Text("iPhone not connected", textAlign = TextAlign.Center)
+                    Text("iPhone not connected", modifier = Modifier.padding(horizontal = TEXT_INSET), textAlign = TextAlign.Center)
                     return@Column
                 }
                 if (!np.hasTrack) {
-                    Text("Nothing playing\non iPhone", textAlign = TextAlign.Center)
+                    Text("Nothing playing\non iPhone", modifier = Modifier.padding(horizontal = TEXT_INSET), textAlign = TextAlign.Center)
                     return@Column
                 }
 
                 Text(
                     np.playerName.ifBlank { "iPhone" },
+                    modifier = Modifier.padding(horizontal = TEXT_INSET),
                     style = MaterialTheme.typography.caption2,
                     color = MaterialTheme.colors.onSurfaceVariant,
                 )
                 Text(
                     np.title.ifBlank { "—" },
+                    modifier = Modifier.padding(horizontal = TEXT_INSET),
                     style = MaterialTheme.typography.title3,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -110,6 +113,7 @@ fun MediaScreen(np: AmsClient.NowPlaying, onCommand: (Command) -> Unit) {
                 if (np.artist.isNotBlank()) {
                     Text(
                         np.artist,
+                        modifier = Modifier.padding(horizontal = TEXT_INSET),
                         style = MaterialTheme.typography.body2,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -155,6 +159,7 @@ private fun SmallButton(icon: ImageVector, description: String, onClick: () -> U
 }
 
 private const val ROTARY_STEP = 45f
+private val TEXT_INSET = 18.dp
 
 /** Material icon paths, so we don't pull in the whole icons library. */
 private object MediaIcons {
